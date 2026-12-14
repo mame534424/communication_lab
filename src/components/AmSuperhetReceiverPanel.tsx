@@ -1,12 +1,18 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Data } from 'plotly.js';
-import { Radio, Sliders } from 'lucide-react';
+import { ArrowLeft, Info, Maximize2, Radio, Sliders } from 'lucide-react';
 import { ControlSlider } from './ControlSlider';
 import {
   FullAudioPlayersCard,
   SynchronizedVideoComparisonPlayer,
 } from './MultimediaSuperhetPanel';
 import { PlotlyChart } from './PlotlyChart';
+import { Superhet3DViewport } from './superhet3d/Superhet3DViewport';
+import {
+  getNodeInspectionInfo,
+  type SuperhetNodeId,
+  type SuperhetStageId,
+} from './superhet3d/stageMetadata';
 import type {
   ExtractedVideoFrameData,
   MultiChannelAudioData,
@@ -27,10 +33,10 @@ import type {
 } from '../dsp/superheterodyne';
 import type { SpectrumResult } from '../dsp/types';
 
-export type SuperhetStageId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+export type { SuperhetStageId };
 
 interface StageMeta {
-  id: SuperhetStageId;
+  id: SuperhetNodeId;
   shortTitle: string;
   title: string;
   subtitle: string;
@@ -38,6 +44,14 @@ interface StageMeta {
 }
 
 const SUPERHET_STAGES: StageMeta[] = [
+  {
+    id: 0,
+    shortTitle: 'Antenna / In',
+    title: 'Input Source — Receiving Antenna Terminal',
+    subtitle:
+      'Captures the transmitted modulated RF signal after channel attenuation, AWGN, and interferers.',
+    equation: 'r(t) = g · s_TX(t) + i_adj(t) + i_img(t) + n(t)',
+  },
   {
     id: 1,
     shortTitle: 'RF Preselector',
@@ -196,9 +210,26 @@ export function AmSuperhetReceiverPanel({
   fullVideoError = null,
   videoRecAudioUrl = null,
 }: AmSuperhetReceiverPanelProps) {
-  const [selectedStage, setSelectedStage] = useState<SuperhetStageId>(4);
+  const [selectedStage, setSelectedStage] = useState<SuperhetNodeId>(4);
+  const [isInspecting, setIsInspecting] = useState(false);
   const isAudio = inputSource === 'audio';
   const m = result.metrics;
+
+  useEffect(() => {
+    if (!isInspecting) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsInspecting(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isInspecting]);
+
+  const handleSelectNode = (nodeId: SuperhetNodeId, inspect: boolean) => {
+    setSelectedStage(nodeId);
+    setIsInspecting(inspect);
+  };
 
   const patch = (partial: Partial<SuperhetParams>) => {
     onChange({ ...params, ...partial });
@@ -216,7 +247,11 @@ export function AmSuperhetReceiverPanel({
   const lpfStep = isAudio ? 100 : 5;
 
   const activeMeta =
-    SUPERHET_STAGES.find((s) => s.id === selectedStage) ?? SUPERHET_STAGES[0];
+    SUPERHET_STAGES.find((s) => s.id === selectedStage) ?? SUPERHET_STAGES[1];
+  const inspectionInfo = useMemo(
+    () => getNodeInspectionInfo(selectedStage, params, result, inputSource),
+    [selectedStage, params, result, inputSource]
+  );
 
   const { stageInLabel, stageOutLabel, stageInWave, stageOutWave, specIn, specOut, specFMax } =
     useMemo(() => {
@@ -230,6 +265,16 @@ export function AmSuperhetReceiverPanel({
       const specBbUpper = Math.min(m.fsUsedHz * 0.49, Math.max(params.basebandLpfCutoffHz * 4, m.ifActualFreqHz * 2.2));
 
       switch (selectedStage) {
+        case 0:
+          return {
+            stageInLabel: 'TX Modulated Signal',
+            stageOutLabel: 'RX Antenna r(t)',
+            stageInWave: result.transmittedSignal,
+            stageOutWave: result.channelOutput,
+            specIn: result.spectrumTx,
+            specOut: result.spectrumChannelRx,
+            specFMax: specRfUpper,
+          };
         case 1:
           return {
             stageInLabel: 'RX Antenna r(t)',
@@ -252,11 +297,11 @@ export function AmSuperhetReceiverPanel({
           };
         case 3:
           return {
-            stageInLabel: 'LNA RF Carrier Input',
+            stageInLabel: 'No RF Input (Independent)',
             stageOutLabel: `LO Reference (${m.loActualFreqHz.toFixed(1)} Hz)`,
-            stageInWave: result.lnaOut,
+            stageInWave: zeros,
             stageOutWave: result.loSignal,
-            specIn: result.spectrumLnaOut ?? result.spectrumRfOut,
+            specIn: undefined,
             specOut: result.spectrumLo,
             specFMax: specRfUpper,
           };
@@ -328,47 +373,71 @@ export function AmSuperhetReceiverPanel({
     const N = Math.min(result.t.length, stageInWave.length, stageOutWave.length);
     const idxs = decimateIndices(N, 1200);
     const xT = idxs.map((i) => result.t[i]);
-    return [
-      {
+    const traces: Data[] = [];
+    if (selectedStage !== 3) {
+      traces.push({
         x: xT,
         y: idxs.map((i) => stageInWave[i]),
         type: 'scatter',
         mode: 'lines',
         name: stageInLabel,
         line: { color: SIGNAL_COLORS.originalMessage, width: 1.6 },
-      },
-      {
+      });
+    }
+    if (selectedStage === 4) {
+      traces.push({
         x: xT,
-        y: idxs.map((i) => stageOutWave[i]),
+        y: idxs.map((i) => result.loSignal[i] ?? 0),
         type: 'scatter',
         mode: 'lines',
-        name: stageOutLabel,
-        line: { color: SIGNAL_COLORS.recoveredSignal, width: 1.8 },
-      },
-    ];
-  }, [result.t, stageInWave, stageOutWave, stageInLabel, stageOutLabel]);
+        name: `LO Reference (${m.loActualFreqHz.toFixed(1)} Hz)`,
+        line: { color: '#14b8a6', width: 1.4, dash: 'dot' },
+      });
+    }
+    traces.push({
+      x: xT,
+      y: idxs.map((i) => stageOutWave[i]),
+      type: 'scatter',
+      mode: 'lines',
+      name: stageOutLabel,
+      line: { color: SIGNAL_COLORS.recoveredSignal, width: 1.8 },
+    });
+    return traces;
+  }, [result.t, result.loSignal, m.loActualFreqHz, selectedStage, stageInWave, stageOutWave, stageInLabel, stageOutLabel]);
 
   const specPlotData = useMemo<Data[]>(() => {
     const sIn = sliceSpectrum(specIn, 0, specFMax);
     const sOut = sliceSpectrum(specOut, 0, specFMax);
-    const traces: Data[] = [
-      {
+    const traces: Data[] = [];
+    if (sIn.f.length > 0) {
+      traces.push({
         x: sIn.f,
         y: sIn.a,
         type: 'scatter',
         mode: 'lines',
         name: `Input: ${stageInLabel}`,
         line: { color: SIGNAL_COLORS.transmittedSignal, width: 1.5, dash: 'dot' },
-      },
-      {
-        x: sOut.f,
-        y: sOut.a,
+      });
+    }
+    if (selectedStage === 4) {
+      const sLo = sliceSpectrum(result.spectrumLo, 0, specFMax);
+      traces.push({
+        x: sLo.f,
+        y: sLo.a,
         type: 'scatter',
         mode: 'lines',
-        name: `Output: ${stageOutLabel}`,
-        line: { color: SIGNAL_COLORS.recoveredSignal, width: 1.9 },
-      },
-    ];
+        name: `LO Input (${m.loActualFreqHz.toFixed(0)} Hz)`,
+        line: { color: '#14b8a6', width: 1.5, dash: 'dash' },
+      });
+    }
+    traces.push({
+      x: sOut.f,
+      y: sOut.a,
+      type: 'scatter',
+      mode: 'lines',
+      name: `Output: ${stageOutLabel}`,
+      line: { color: SIGNAL_COLORS.recoveredSignal, width: 1.9 },
+    });
 
     // Overlay filter frequency response on Stage 1 (RF) or Stage 5 (IF)
     if (selectedStage === 1) {
@@ -401,6 +470,8 @@ export function AmSuperhetReceiverPanel({
     stageInLabel,
     stageOutLabel,
     selectedStage,
+    result.spectrumLo,
+    m.loActualFreqHz,
     result.rfResponseFreqsHz,
     result.rfResponseMag,
     result.ifResponseFreqsHz,
@@ -409,6 +480,30 @@ export function AmSuperhetReceiverPanel({
 
   const renderStageControls = () => {
     switch (selectedStage) {
+      case 0:
+        return (
+          <div className="space-y-3">
+            <div className="rounded border border-slate-200 bg-white p-2.5 text-xs text-slate-600 space-y-1.5">
+              <div className="font-semibold text-slate-800">Active Signal Feed</div>
+              <div>
+                Source Mode:{' '}
+                <span className="font-semibold capitalize text-slate-900">{inputSource}</span>
+              </div>
+              <div className="font-mono text-[11px] tabular-nums">
+                TX Power: {(m.txPowerW * 1000).toFixed(2)} mW · Ch Attn:{' '}
+                {m.channelAttenuationDb.toFixed(1)} dB
+              </div>
+              <div className="font-mono text-[11px] tabular-nums">
+                RX Antenna Power: {(m.rxInputPowerW * 1000).toFixed(3)} mW · SNR:{' '}
+                {m.channelSnrDb.toFixed(1)} dB
+              </div>
+            </div>
+            <p className="text-[11px] leading-relaxed text-slate-500">
+              Use the Input Source bar or left Mathematical Message / Channel controls to adjust TX
+              modulation index μ, channel attenuation, noise, or interferers entering the antenna.
+            </p>
+          </div>
+        );
       case 1:
         return (
           <div className="space-y-3">
@@ -951,43 +1046,58 @@ export function AmSuperhetReceiverPanel({
         />
       )}
 
-      {/* Interactive 9-Stage Superheterodyne Block Diagram */}
+      {/* Interactive 3D Superheterodyne RF Laboratory Receiver */}
       <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div className="flex items-center gap-2">
             <Radio className="h-4 w-4 text-blue-600" />
             <div>
               <h2 className="text-sm font-semibold text-slate-900">
-                Interactive 9-Stage Superheterodyne AM Receiver
+                Interactive 3D Superheterodyne AM Receiver Lab
               </h2>
               <p className="text-[11px] text-slate-500">
-                Click any receiver stage below to inspect its time-domain signals, frequency spectrum,
-                and stage-specific parameters.
+                Click any 3D instrument on the RF bench or select a stage below to inspect live
+                waveforms, spectra, power levels, and stage parameters.
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums">
-            <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-700">
-              f_RF={m.rfFreqHz.toFixed(0)} Hz
+          <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] tabular-nums text-slate-600">
+            <span>
+              f_RF <strong className="text-slate-900">{m.rfFreqHz.toFixed(0)} Hz</strong>
             </span>
-            <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-700">
-              f_LO={m.loActualFreqHz.toFixed(0)} Hz
+            <span aria-hidden="true" className="text-slate-300">·</span>
+            <span>
+              f_LO <strong className="text-slate-900">{m.loActualFreqHz.toFixed(0)} Hz</strong>
             </span>
-            <span className="rounded border border-blue-200 bg-blue-50 px-2 py-0.5 font-semibold text-blue-800">
-              f_IF={m.ifActualFreqHz.toFixed(0)} Hz
+            <span aria-hidden="true" className="text-slate-300">·</span>
+            <span>
+              f_IF <strong className="text-blue-700">{m.ifActualFreqHz.toFixed(0)} Hz</strong>
             </span>
-            <span className="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-amber-800">
-              f_img={m.imageFreqHz.toFixed(0)} Hz
+            <span aria-hidden="true" className="text-slate-300">·</span>
+            <span>
+              f_img <strong className="text-amber-700">{m.imageFreqHz.toFixed(0)} Hz</strong>
             </span>
-            <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800">
-              Friis NF={m.cascadedNoiseFigureDb.toFixed(2)} dB
+            <span aria-hidden="true" className="text-slate-300">·</span>
+            <span>
+              Friis NF{' '}
+              <strong className="text-emerald-700">{m.cascadedNoiseFigureDb.toFixed(2)} dB</strong>
             </span>
           </div>
         </div>
 
-        {/* Clickable 9-Stage Chain */}
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-9">
+        {/* Interactive 3D WebGL RF Bench Visualization */}
+        <Superhet3DViewport
+          params={params}
+          result={result}
+          inputSource={inputSource}
+          selectedNode={selectedStage}
+          isInspecting={isInspecting}
+          onSelectNode={handleSelectNode}
+        />
+
+        {/* Clickable Input + 9-Stage Hardware Selector Strip */}
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5 lg:grid-cols-10">
           {SUPERHET_STAGES.map((st) => {
             const active = st.id === selectedStage;
             return (
@@ -995,8 +1105,8 @@ export function AmSuperhetReceiverPanel({
                 key={st.id}
                 type="button"
                 aria-pressed={active}
-                onClick={() => setSelectedStage(st.id)}
-                className={`flex flex-col items-start rounded-md border px-2.5 py-2 text-left transition-all ${
+                onClick={() => handleSelectNode(st.id, true)}
+                className={`flex flex-col items-start rounded-md border px-2 py-2 text-left transition-all cursor-pointer ${
                   active
                     ? 'border-blue-600 bg-blue-600 text-white shadow-xs ring-2 ring-blue-600/20'
                     : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 hover:bg-white'
@@ -1007,7 +1117,7 @@ export function AmSuperhetReceiverPanel({
                     active ? 'text-blue-100' : 'text-slate-500'
                   }`}
                 >
-                  STAGE {st.id}
+                  {st.id === 0 ? 'INPUT' : `STAGE ${st.id}`}
                 </span>
                 <span
                   className={`mt-0.5 text-[11px] font-semibold leading-tight ${
@@ -1021,16 +1131,107 @@ export function AmSuperhetReceiverPanel({
           })}
         </div>
 
-        {/* Active Stage Inspection Banner */}
-        <div className="rounded-md border border-slate-200 bg-slate-50 p-3.5 space-y-2">
+        {/* Active Equipment Inspection Panel */}
+        <div className="rounded-md border border-slate-200 bg-slate-50 p-3.5 space-y-3">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">{activeMeta.title}</h3>
-              <p className="text-xs text-slate-600">{activeMeta.subtitle}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-semibold text-slate-900">{activeMeta.title}</h3>
+                {isInspecting ? (
+                  <button
+                    type="button"
+                    onClick={() => setIsInspecting(false)}
+                    className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  >
+                    <ArrowLeft className="h-3 w-3" />
+                    <span>Overview</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setIsInspecting(true)}
+                    className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700 hover:bg-blue-100 cursor-pointer"
+                  >
+                    <Maximize2 className="h-3 w-3" />
+                    <span>Focus 3D Unit</span>
+                  </button>
+                )}
+              </div>
+              <p className="mt-0.5 text-xs text-slate-600">{activeMeta.subtitle}</p>
             </div>
             <span className="rounded border border-slate-200 bg-white px-2.5 py-1 font-mono text-[11px] text-slate-700">
               {activeMeta.equation}
             </span>
+          </div>
+
+          {/* Dedicated Hardware Topology Callout (LNA DC+RF / Independent LO / Mixer Dual Inputs) */}
+          {inspectionInfo.topologyCallout && (
+            <div className="flex items-start gap-2.5 rounded border border-sky-200 bg-sky-50/70 px-3 py-2 text-xs text-slate-700">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
+              <div>
+                <div className="font-semibold text-slate-900">
+                  {inspectionInfo.topologyCallout.title}
+                </div>
+                <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600">
+                  {inspectionInfo.topologyCallout.detail}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Stage I/O Signal Connections, Frequencies, and Amplitudes/Powers */}
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
+            <div className="rounded border border-slate-200 bg-white p-2.5 text-xs space-y-1">
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                Stage Inputs & Frequency
+              </div>
+              {inspectionInfo.inputsDesc.map((line, i) => (
+                <div key={i} className="text-[11px] font-medium text-slate-800">
+                  {line}
+                </div>
+              ))}
+              <div className="pt-0.5 font-mono text-[11px] tabular-nums text-slate-600">
+                {inspectionInfo.inputFreqLabel}
+              </div>
+              {selectedStage !== 3 && (
+                <div className="font-mono text-[11px] tabular-nums text-slate-500">
+                  In: {inspectionInfo.inputStats.rmsV.toFixed(3)} Vrms ·{' '}
+                  {inspectionInfo.inputStats.powerDbm.toFixed(1)} dBm
+                </div>
+              )}
+            </div>
+
+            <div className="rounded border border-slate-200 bg-white p-2.5 text-xs space-y-1">
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                Stage Outputs & Power
+              </div>
+              {inspectionInfo.outputsDesc.map((line, i) => (
+                <div key={i} className="text-[11px] font-medium text-slate-800">
+                  {line}
+                </div>
+              ))}
+              <div className="pt-0.5 font-mono text-[11px] tabular-nums text-blue-700">
+                {inspectionInfo.outputFreqLabel}
+              </div>
+              <div className="font-mono text-[11px] tabular-nums text-slate-600">
+                Out: {inspectionInfo.outputStats.rmsV.toFixed(3)} Vrms (Pk{' '}
+                {inspectionInfo.outputStats.peakV.toFixed(3)} V) ·{' '}
+                {inspectionInfo.outputStats.powerDbm.toFixed(1)} dBm
+              </div>
+            </div>
+
+            <div className="rounded border border-slate-200 bg-white p-2.5 text-xs space-y-1">
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                How This Stage Works & Parameter Effect
+              </div>
+              <p className="text-[11px] leading-relaxed text-slate-700">
+                {inspectionInfo.beginnerExplanation}
+              </p>
+              <p className="text-[11px] leading-relaxed text-slate-500">
+                <strong className="text-slate-700">Effect of Parameters:</strong>{' '}
+                {inspectionInfo.parameterEffects}
+              </p>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 pt-1 sm:grid-cols-5 font-mono text-[11px] tabular-nums">
@@ -1066,7 +1267,9 @@ export function AmSuperhetReceiverPanel({
           <div className="rounded-md border border-slate-200 bg-slate-50/50 p-3.5 xl:col-span-4 space-y-3">
             <div className="flex items-center gap-1.5 border-b border-slate-200 pb-2 text-xs font-semibold text-slate-800">
               <Sliders className="h-3.5 w-3.5 text-blue-600" />
-              <span>Stage {selectedStage} Parameters</span>
+              <span>
+                {selectedStage === 0 ? 'Input Antenna & Channel' : `Stage ${selectedStage} Parameters`}
+              </span>
             </div>
             {renderStageControls()}
           </div>
@@ -1078,7 +1281,7 @@ export function AmSuperhetReceiverPanel({
                 data={timePlotData}
                 layout={{
                   title: {
-                    text: `Stage ${selectedStage} Time-Domain: ${stageInLabel} vs. ${stageOutLabel}`,
+                    text: `${selectedStage === 0 ? 'Antenna' : `Stage ${selectedStage}`} Time-Domain: ${stageInLabel} vs. ${stageOutLabel}`,
                   },
                   xaxis: { title: { text: 'Time (s)' } },
                   yaxis: { title: { text: 'Amplitude (V)' } },
@@ -1091,7 +1294,7 @@ export function AmSuperhetReceiverPanel({
                 data={specPlotData}
                 layout={{
                   title: {
-                    text: `Stage ${selectedStage} Frequency Spectrum: Input vs. Output`,
+                    text: `${selectedStage === 0 ? 'Antenna' : `Stage ${selectedStage}`} Frequency Spectrum: Input vs. Output`,
                   },
                   xaxis: { title: { text: 'Frequency (Hz)' }, range: [0, specFMax] },
                   yaxis: { title: { text: 'Magnitude (V)' }, rangemode: 'tozero' },
