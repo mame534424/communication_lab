@@ -4,6 +4,7 @@ import { FlaskConical, RotateCcw } from 'lucide-react';
 import { ControlSlider } from './ControlSlider';
 import { InputSourceSelector, type LabInputSource } from './MediaInputPanel';
 import { PlotlyChart } from './PlotlyChart';
+import { TwoStageSplitGrid } from './TwoStageSplitGrid';
 import {
   computeFourierSeries,
   computeSampledFourierSeries,
@@ -41,6 +42,8 @@ interface FourierSeriesPanelProps {
   scanPosition?: number;
   onScanPositionChange?: (pos: number) => void;
   extractionMode?: VideoExtractionMode;
+  sidebarFooter?: React.ReactNode;
+  splitPaneLayout?: boolean;
 }
 
 const FS_SIGNAL_OPTIONS: { id: FourierSeriesSignalType; label: string }[] = [
@@ -85,9 +88,12 @@ export function FourierSeriesPanel({
   scanPosition = 68,
   onScanPositionChange,
   extractionMode = 'horizontal',
+  sidebarFooter,
+  splitPaneLayout = false,
 }: FourierSeriesPanelProps) {
   const [params, setParams] = useState<FourierSeriesParams>(DEFAULT_FOURIER_SERIES_PARAMS);
   const [seriesView, setSeriesView] = useState<'trig' | 'complex'>('trig');
+  const [activePresetLabel, setActivePresetLabel] = useState<string | null>(null);
   const [showErrorPlot, setShowErrorPlot] = useState(true);
   const [audioCycles, setAudioCycles] = useState(2);
 
@@ -190,6 +196,7 @@ export function FourierSeriesPanel({
     key: K,
     val: FourierSeriesParams[K]
   ) => {
+    setActivePresetLabel(null);
     setParams((prev) => ({ ...prev, [key]: val }));
   };
 
@@ -414,9 +421,15 @@ export function FourierSeriesPanel({
   ];
 
   return (
-    <div className="space-y-5">
+    <div
+      className={
+        splitPaneLayout
+          ? 'flex flex-col gap-4'
+          : 'space-y-5'
+      }
+    >
       {/* Mode & Equations Banner */}
-      <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-3">
+      <div className="shrink-0 rounded-lg border border-slate-200 bg-white px-4 py-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-slate-900">
@@ -444,25 +457,27 @@ export function FourierSeriesPanel({
                 />
               </div>
             )}
-            <div className="flex items-center gap-1 rounded-md bg-slate-100 p-0.5">
+            <div className="flex items-center gap-1 rounded-md border border-slate-200 bg-slate-100 p-0.5">
               <button
                 type="button"
+                aria-pressed={seriesView === 'trig'}
                 onClick={() => setSeriesView('trig')}
-                className={`rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
+                className={`rounded px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-all ${
                   seriesView === 'trig'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-cyan-700 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
                 }`}
               >
                 Trigonometric (aₙ, bₙ)
               </button>
               <button
                 type="button"
+                aria-pressed={seriesView === 'complex'}
                 onClick={() => setSeriesView('complex')}
-                className={`rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
+                className={`rounded px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-all ${
                   seriesView === 'complex'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-cyan-700 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
                 }`}
               >
                 Complex Exponential (Cₙ)
@@ -470,7 +485,10 @@ export function FourierSeriesPanel({
             </div>
             <button
               type="button"
-              onClick={() => setParams(DEFAULT_FOURIER_SERIES_PARAMS)}
+              onClick={() => {
+                setActivePresetLabel(null);
+                setParams(DEFAULT_FOURIER_SERIES_PARAMS);
+              }}
               className="flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
             >
               <RotateCcw className="h-3.5 w-3.5" />
@@ -497,28 +515,45 @@ export function FourierSeriesPanel({
         )}
 
         {/* Presets for Gibbs Phenomenon & Symmetry (math mode) */}
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5">
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2">
           <span className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500 mr-1">
             <FlaskConical className="h-3.5 w-3.5 text-blue-600" />
             Experiments:
           </span>
-          {presets.map((p) => (
-            <button
-              key={p.label}
-              type="button"
-              onClick={p.apply}
-              className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-blue-400 hover:bg-blue-50/60 hover:text-blue-800 transition-colors"
-            >
-              {p.label}
-            </button>
-          ))}
+          {presets.map((p) => {
+            const isSelected = activePresetLabel === p.label;
+            return (
+              <button
+                key={p.label}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => {
+                  setActivePresetLabel(p.label);
+                  p.apply();
+                }}
+                className={`rounded border px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                  isSelected
+                    ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-400 hover:bg-blue-50/60 hover:text-blue-800'
+                }`}
+              >
+                {p.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
       {/* Controls + Main Charts */}
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+      <TwoStageSplitGrid enabled={splitPaneLayout}>
         {/* Left Fourier Series Controls */}
-        <div className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 xl:col-span-4">
+        <aside
+          className={
+            splitPaneLayout
+              ? 'space-y-4 rounded-lg border border-slate-200 bg-white p-4 lg:col-span-4 lg:h-full lg:overflow-y-auto lab-scroll pb-6'
+              : 'space-y-4 rounded-lg border border-slate-200 bg-white p-4 xl:col-span-4'
+          }
+        >
           {effectiveSource === 'math' && (
             <>
               <div className="space-y-1.5">
@@ -580,22 +615,26 @@ export function FourierSeriesPanel({
               </div>
 
               {onAudioChannelChange && (
-                <div className="grid grid-cols-3 gap-1 rounded-md bg-slate-100 p-1">
-                  {(['mono', 'left', 'right'] as AudioChannelChoice[]).map((ch) => (
-                    <button
-                      key={ch}
-                      type="button"
-                      disabled={ch === 'right' && audioData.channels < 2}
-                      onClick={() => onAudioChannelChange(ch)}
-                      className={`rounded px-2 py-1 text-xs font-semibold capitalize disabled:opacity-40 ${
-                        audioChannel === ch
-                          ? 'bg-white text-slate-900 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      {ch}
-                    </button>
-                  ))}
+                <div className="grid grid-cols-3 gap-1 rounded-md border border-slate-200 bg-slate-100 p-1">
+                  {(['mono', 'left', 'right'] as AudioChannelChoice[]).map((ch) => {
+                    const isSelected = audioChannel === ch;
+                    return (
+                      <button
+                        key={ch}
+                        type="button"
+                        aria-pressed={isSelected}
+                        disabled={ch === 'right' && audioData.channels < 2}
+                        onClick={() => onAudioChannelChange(ch)}
+                        className={`rounded px-2 py-1 text-xs font-semibold capitalize transition-all disabled:opacity-40 ${
+                          isSelected
+                            ? 'bg-blue-600 text-white shadow-xs'
+                            : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                        }`}
+                      >
+                        {ch}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
 
@@ -649,7 +688,7 @@ export function FourierSeriesPanel({
                   <div className="mb-1 text-[11px] font-medium text-slate-600">
                     Frame Component for Reconstruction
                   </div>
-                  <div className="grid grid-cols-5 gap-1 rounded-md bg-slate-100 p-1">
+                  <div className="grid grid-cols-5 gap-1 rounded-md border border-slate-200 bg-slate-100 p-1">
                     {(
                       [
                         ['luminance', 'Y'],
@@ -658,20 +697,24 @@ export function FourierSeriesPanel({
                         ['blue', 'B'],
                         ['rgb', 'RGB'],
                       ] as const
-                    ).map(([comp, label]) => (
-                      <button
-                        key={comp}
-                        type="button"
-                        onClick={() => onVideoComponentChange(comp)}
-                        className={`rounded px-1.5 py-1 text-[11px] font-semibold ${
-                          videoComponent === comp
-                            ? 'bg-white text-slate-900 shadow-xs'
-                            : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
+                    ).map(([comp, label]) => {
+                      const isSelected = videoComponent === comp;
+                      return (
+                        <button
+                          key={comp}
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => onVideoComponentChange(comp)}
+                          className={`rounded px-1.5 py-1 text-[11px] font-semibold transition-all ${
+                            isSelected
+                              ? 'bg-blue-600 text-white shadow-xs'
+                              : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -796,10 +839,18 @@ export function FourierSeriesPanel({
             />
             <span>Show Reconstruction Error Plot e_N(t)</span>
           </label>
-        </div>
+
+          {sidebarFooter}
+        </aside>
 
         {/* Right Charts & Metrics */}
-        <div className="space-y-4 xl:col-span-8">
+        <section
+          className={
+            splitPaneLayout
+              ? 'min-w-0 space-y-4 lg:col-span-8 lg:h-full lg:overflow-y-auto lab-scroll lg:pr-1 pb-6'
+              : 'space-y-4 xl:col-span-8'
+          }
+        >
           {/* Quantitative Readouts */}
           <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-5">
             <div className="rounded bg-slate-50 p-2.5">
@@ -984,87 +1035,86 @@ export function FourierSeriesPanel({
               height={250}
             />
           )}
-        </div>
-      </div>
+          {/* Fourier Series Coefficient Table */}
+          <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+                Computed Fourier Series Coefficients (Trigonometric &amp; Complex Exponential)
+              </h3>
+              <span className="font-mono text-[11px] text-slate-600">{fsResult.equationSummary}</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+                <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <tr>
+                    <th className="px-4 py-2">Harmonic n</th>
+                    <th className="px-4 py-2">Freq n·f₀</th>
+                    <th className="px-4 py-2">a_n (cos)</th>
+                    <th className="px-4 py-2">b_n (sin)</th>
+                    <th className="px-4 py-2">Re&#123;C_n&#125;</th>
+                    <th className="px-4 py-2">Im&#123;C_n&#125;</th>
+                    <th className="px-4 py-2">|C_n|</th>
+                    <th className="px-4 py-2">∠C_n (deg)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white font-mono tabular-nums">
+                  {fsResult.coefficients.slice(0, 25).map((c) => (
+                    <tr key={c.n} className="hover:bg-slate-50/70">
+                      <td className="px-4 py-1.5 font-semibold text-slate-900">{c.n}</td>
+                      <td className="px-4 py-1.5 text-slate-700">{c.freqHz.toFixed(2)}</td>
+                      <td className="px-4 py-1.5 text-slate-900">{c.an.toFixed(5)}</td>
+                      <td className="px-4 py-1.5 text-slate-900">{c.bn.toFixed(5)}</td>
+                      <td className="px-4 py-1.5 text-slate-700">{c.cnRe.toFixed(5)}</td>
+                      <td className="px-4 py-1.5 text-slate-700">{c.cnIm.toFixed(5)}</td>
+                      <td className="px-4 py-1.5 font-semibold text-blue-700">{c.cnMag.toFixed(5)}</td>
+                      <td className="px-4 py-1.5 text-teal-700">{c.cnPhaseDeg.toFixed(1)}°</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
 
-      {/* Fourier Series Coefficient Table */}
-      <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
-            Computed Fourier Series Coefficients (Trigonometric &amp; Complex Exponential)
-          </h3>
-          <span className="font-mono text-[11px] text-slate-600">{fsResult.equationSummary}</span>
-        </div>
-        <div className="max-h-72 overflow-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-            <thead className="sticky top-0 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              <tr>
-                <th className="px-4 py-2">Harmonic n</th>
-                <th className="px-4 py-2">Freq n·f₀</th>
-                <th className="px-4 py-2">a_n (cos)</th>
-                <th className="px-4 py-2">b_n (sin)</th>
-                <th className="px-4 py-2">Re&#123;C_n&#125;</th>
-                <th className="px-4 py-2">Im&#123;C_n&#125;</th>
-                <th className="px-4 py-2">|C_n|</th>
-                <th className="px-4 py-2">∠C_n (deg)</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 bg-white font-mono tabular-nums">
-              {fsResult.coefficients.slice(0, 25).map((c) => (
-                <tr key={c.n} className="hover:bg-slate-50/70">
-                  <td className="px-4 py-1.5 font-semibold text-slate-900">{c.n}</td>
-                  <td className="px-4 py-1.5 text-slate-700">{c.freqHz.toFixed(2)}</td>
-                  <td className="px-4 py-1.5 text-slate-900">{c.an.toFixed(5)}</td>
-                  <td className="px-4 py-1.5 text-slate-900">{c.bn.toFixed(5)}</td>
-                  <td className="px-4 py-1.5 text-slate-700">{c.cnRe.toFixed(5)}</td>
-                  <td className="px-4 py-1.5 text-slate-700">{c.cnIm.toFixed(5)}</td>
-                  <td className="px-4 py-1.5 font-semibold text-blue-700">{c.cnMag.toFixed(5)}</td>
-                  <td className="px-4 py-1.5 text-teal-700">{c.cnPhaseDeg.toFixed(1)}°</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+          {/* Gibbs Phenomenon & Fourier Series vs Fourier Transform Explanation */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 rounded-lg border border-slate-200 bg-white p-5 text-xs leading-relaxed text-slate-700">
+            <div className="space-y-2">
+              <h3 className="text-sm font-semibold text-slate-900">
+                Fourier Series vs. Fourier Transform
+              </h3>
+              <p>
+                <strong>Fourier Series</strong> applies specifically to <strong>periodic continuous-time signals</strong>{' '}
+                (<span className="font-mono">x(t + T₀) = x(t)</span>) or periodic extensions of bounded audio/video
+                segments, decomposing them into a <strong>discrete line spectrum</strong> at integer multiples{' '}
+                <span className="font-mono">n f₀</span> via trigonometric coefficients{' '}
+                <span className="font-mono">(a₀, aₙ, bₙ)</span> or complex exponential weights{' '}
+                <span className="font-mono">Cₙ = (aₙ − jbₙ)/2</span>.
+              </p>
+              <p>
+                <strong>Fourier Transform</strong> (<span className="font-mono">X(f) = ∫ x(t)e^(−j2πft)dt</span>)
+                extends spectral analysis to <strong>aperiodic, transient, and general finite-energy signals</strong>,
+                producing a <strong>continuous spectral density</strong> across positive and negative frequencies.
+              </p>
+            </div>
 
-      {/* Gibbs Phenomenon & Fourier Series vs Fourier Transform Explanation */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 rounded-lg border border-slate-200 bg-white p-5 text-xs leading-relaxed text-slate-700">
-        <div className="space-y-2">
-          <h3 className="text-sm font-semibold text-slate-900">
-            Fourier Series vs. Fourier Transform
-          </h3>
-          <p>
-            <strong>Fourier Series</strong> applies specifically to <strong>periodic continuous-time signals</strong>{' '}
-            (<span className="font-mono">x(t + T₀) = x(t)</span>) or periodic extensions of bounded audio/video
-            segments, decomposing them into a <strong>discrete line spectrum</strong> at integer multiples{' '}
-            <span className="font-mono">n f₀</span> via trigonometric coefficients{' '}
-            <span className="font-mono">(a₀, aₙ, bₙ)</span> or complex exponential weights{' '}
-            <span className="font-mono">Cₙ = (aₙ − jbₙ)/2</span>.
-          </p>
-          <p>
-            <strong>Fourier Transform</strong> (<span className="font-mono">X(f) = ∫ x(t)e^(−j2πft)dt</span>)
-            extends spectral analysis to <strong>aperiodic, transient, and general finite-energy signals</strong>,
-            producing a <strong>continuous spectral density</strong> across positive and negative frequencies.
-          </p>
-        </div>
-
-        <div className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-4">
-          <h3 className="text-sm font-semibold text-slate-900">
-            Gibbs Phenomenon &amp; Convergence Behavior
-          </h3>
-          <p>
-            For discontinuous periodic waveforms (Square, Rectangular Pulse, Sawtooth) and sharp image edges,
-            truncating the Fourier Series at finite <span className="font-mono">N</span> produces oscillatory
-            overshoot peaks adjacent to every jump discontinuity. Even as <span className="font-mono">N → ∞</span>,
-            the peak overshoot approaches <strong>~8.95% of the step jump height</strong> (Wilbraham–Gibbs
-            constant), while the oscillation width narrows and overall RMSE converges to zero.
-          </p>
-          <p>
-            By contrast, continuous waveforms like the <strong>Triangular Wave</strong> have Fourier
-            coefficients decaying as <span className="font-mono">1/n²</span> and exhibit zero Gibbs overshoot.
-          </p>
-        </div>
-      </div>
+            <div className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-4">
+              <h3 className="text-sm font-semibold text-slate-900">
+                Gibbs Phenomenon &amp; Convergence Behavior
+              </h3>
+              <p>
+                For discontinuous periodic waveforms (Square, Rectangular Pulse, Sawtooth) and sharp image edges,
+                truncating the Fourier Series at finite <span className="font-mono">N</span> produces oscillatory
+                overshoot peaks adjacent to every jump discontinuity. Even as <span className="font-mono">N → ∞</span>,
+                the peak overshoot approaches <strong>~8.95% of the step jump height</strong> (Wilbraham–Gibbs
+                constant), while the oscillation width narrows and overall RMSE converges to zero.
+              </p>
+              <p>
+                By contrast, continuous waveforms like the <strong>Triangular Wave</strong> have Fourier
+                coefficients decaying as <span className="font-mono">1/n²</span> and exhibit zero Gibbs overshoot.
+              </p>
+            </div>
+          </div>
+        </section>
+      </TwoStageSplitGrid>
     </div>
   );
 }

@@ -3,7 +3,6 @@ import {
   Activity,
   BookOpen,
   ClipboardCheck,
-  FlaskConical,
   GitCompare,
   Radio,
   RefreshCw,
@@ -15,6 +14,10 @@ import { ChannelAnalysisPanel } from '../components/ChannelAnalysisPanel';
 import { ChannelControlsCard } from '../components/ChannelControlsCard';
 import { ControlSlider } from '../components/ControlSlider';
 import { CtSignalControls } from '../components/CtSignalControls';
+import {
+  GuidedExperimentsSidebar,
+  type SidebarExperimentGroup,
+} from '../components/GuidedExperimentsSidebar';
 import {
   AudioPlaybackComparisonCard,
   AudioSourceControls,
@@ -30,6 +33,7 @@ import {
 import { PlotlyChart } from '../components/PlotlyChart';
 import { PmFmComparisonPanel } from '../components/PmFmComparisonPanel';
 import { TestReportPanel } from '../components/TestReportPanel';
+import { TwoStageSplitGrid } from '../components/TwoStageSplitGrid';
 import { KNOWN_J0_NULL_BETAS } from '../dsp/angleMod';
 import {
   DEFAULT_CT_MESSAGE_CONFIG,
@@ -102,7 +106,16 @@ export const DEFAULT_PM_PARAMS: PmParams = {
   windowType: 'hann',
 };
 
-type PmViewTab = 'tx' | 'spectrum' | 'channel' | 'rx' | 'performance' | 'compare' | 'all';
+type PmViewTab =
+  | 'tx'
+  | 'spectrum'
+  | 'channel'
+  | 'rx'
+  | 'performance'
+  | 'compare'
+  | 'all'
+  | 'tests'
+  | 'theory';
 
 function toDbArray(arr: Float64Array): number[] {
   return Array.from(arr, (v) => 20 * Math.log10(Math.max(v, 1e-6)));
@@ -123,7 +136,6 @@ export function PmLab() {
   const [targetDeltaFpHz, setTargetDeltaFpHz] = useState<number>(45);
   const [syncZoomAllPlots, setSyncZoomAllPlots] = useState<boolean>(false);
   const [viewTab, setViewTab] = useState<PmViewTab>('tx');
-  const [bottomTab, setBottomTab] = useState<'experiments' | 'tests' | 'theory'>('experiments');
   const [spectrumDomain, setSpectrumDomain] = useState<'double' | 'single'>('double');
   const [spectrumScale, setSpectrumScale] = useState<'linear' | 'db'>('linear');
   const [zoomPercent, setZoomPercent] = useState(35);
@@ -847,28 +859,147 @@ export function PmLab() {
     { label: 'Correlation ρ', value: sim.metrics.correlation.toFixed(5) },
   ];
 
+  const pmExperimentGroups: SidebarExperimentGroup[] = [
+    {
+      label: 'Transmitter Experiments (Tx-1 to Tx-5)',
+      experiments: [
+        {
+          id: 'tx-kp',
+          title: 'Tx-1: Effect of Phase Sensitivity kp',
+          description:
+            'Observe Δφ = kpAm growing from narrowband into wideband angle modulation while envelope Ac stays constant.',
+          apply: () => runGuidedExperiment('tx-kp'),
+        },
+        {
+          id: 'tx-am',
+          title: 'Tx-2: Effect of Message Amplitude Am',
+          description:
+            'Doubling Am increases both peak phase deviation Δφ and peak frequency deviation Δf proportionally.',
+          apply: () => runGuidedExperiment('tx-am'),
+        },
+        {
+          id: 'tx-fm',
+          title: 'Tx-3: Effect of Message Frequency fm',
+          description:
+            'In PM, Δφ = kpAm remains invariant with fm, whereas peak frequency deviation Δf = kpAmfm grows linearly!',
+          apply: () => runGuidedExperiment('tx-fm'),
+        },
+        {
+          id: 'tx-bessel',
+          title: 'Tx-4: Bessel Sidebands & J0 Carrier Null',
+          description:
+            'Set βp = 2.4048 rad to extinguish the carrier line J0(βp) = 0 and inspect sideband orders Jn(βp).',
+          apply: () => runGuidedExperiment('tx-bessel'),
+        },
+        {
+          id: 'tx-nonsin',
+          title: 'Tx-5: Triangle & Square Wave PM',
+          description:
+            'Inspect how piecewise-smooth slopes vs. smoothed square edges drive step jumps and impulses in fi(t).',
+          apply: () => runGuidedExperiment('tx-nonsin'),
+        },
+      ],
+    },
+    {
+      label: 'Receiver Experiments (Rx-1 to Rx-6)',
+      experiments: [
+        {
+          id: 'rx-ideal',
+          title: 'Rx-1: Ideal Coherent PLL PM Demodulation',
+          description:
+            'Recover m(t) directly from tracked carrier phase deviation kp m(t) with correlation ρ > 0.995.',
+          apply: () => runGuidedExperiment('rx-ideal'),
+        },
+        {
+          id: 'rx-noise',
+          title: 'Rx-2: AWGN Noise, Attenuation & Amplitude Limiter',
+          description:
+            'Observe how channel attenuation and noise corrupt envelope before the limiter strips AM noise.',
+          apply: () => runGuidedExperiment('rx-noise'),
+        },
+        {
+          id: 'rx-track',
+          title: 'Rx-3: Dynamic Phase Tracking Under 35° Disturbance',
+          description:
+            'Verify Type-2 PLL acquisition and steady-state phase tracking through static channel phase offsets.',
+          apply: () => runGuidedExperiment('rx-track'),
+        },
+        {
+          id: 'rx-bw',
+          title: 'Rx-4: Narrow PLL Loop Bandwidth Tradeoff',
+          description:
+            'Reduce PLL bandwidth to 55 Hz and observe amplitude lag vs. out-of-band noise rejection.',
+          apply: () => runGuidedExperiment('rx-bw'),
+        },
+        {
+          id: 'rx-offset',
+          title: 'Rx-5: Frequency Offset Beyond Tracking Range',
+          description:
+            'Inject a 220 Hz carrier offset exceeding the 120 Hz pull-in range to trigger cycle slipping and loss of lock.',
+          apply: () => runGuidedExperiment('rx-offset'),
+        },
+        {
+          id: 'rx-alt',
+          title: 'Rx-6: PLL vs. Frequency Detector + Integrator',
+          description:
+            'Compare clean PLL phase recovery against the DC integration drift of frequency discrimination followed by ∫dt.',
+          apply: () => runGuidedExperiment('rx-alt'),
+        },
+      ],
+    },
+  ];
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <section className="rounded-lg border border-slate-200 bg-white p-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1.5 max-w-4xl">
-            <div className="text-xs font-medium text-slate-500">
-              Chapter 3 · Angle Modulation · Independent Transmitter &amp; Receiver Simulator
-            </div>
-            <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-              Phase Modulation (PM) – Transmitter and Receiver Laboratory
-            </h1>
-            <p className="text-xs leading-relaxed text-slate-600">
-              Investigate direct phase modulation{' '}
-              <span className="font-mono font-medium text-slate-800">
-                s_PM(t) = Ac cos[2πfct + kp m(t)]
-              </span>
-              , instantaneous phase and frequency deviation, Bessel-function sidebands and carrier
-              nulls, Carson&apos;s bandwidth rule, AWGN + amplitude limiting, and coherent PLL phase
-              demodulation compared against frequency-detector + integrator recovery.
-            </p>
+    <div className="flex flex-col gap-3">
+      {/* Compact Fixed Lab Header */}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3">
+        <div className="min-w-0 max-w-2xl">
+          <div className="text-[11px] font-medium text-slate-500">
+            Chapter 3 · Angle Modulation · Independent Transmitter &amp; Receiver Simulator
           </div>
+          <h1 className="text-lg font-bold tracking-tight text-slate-900">
+            Phase Modulation (PM) – Transmitter and Receiver Laboratory
+          </h1>
+          <p className="mt-0.5 text-xs leading-snug text-slate-600">
+            Direct phase modulation{' '}
+            <span className="font-mono font-medium text-slate-800">
+              s_PM(t) = Ac cos[2πfct + kp m(t)]
+            </span>
+            , Bessel sidebands, Carson&apos;s rule, amplitude limiting, and coherent PLL recovery.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1 rounded-md border border-slate-200 bg-slate-100 p-0.5">
+            {(
+              [
+                { id: 'tx', label: 'Transmitter & Phase', Icon: Radio },
+                { id: 'spectrum', label: 'Spectrum & Bessel', Icon: Waves },
+                { id: 'channel', label: 'Channel', Icon: Activity },
+                { id: 'rx', label: 'Receiver & PLL', Icon: Activity },
+                { id: 'performance', label: 'Performance', Icon: ClipboardCheck },
+                { id: 'compare', label: 'PM vs FM', Icon: GitCompare },
+                { id: 'all', label: 'All Signals', Icon: Activity },
+                { id: 'tests', label: 'Tests (25)', Icon: ClipboardCheck },
+                { id: 'theory', label: 'Theory', Icon: BookOpen },
+              ] as { id: PmViewTab; label: string; Icon: typeof Radio }[]
+            ).map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setViewTab(id)}
+                className={`flex items-center gap-1 rounded px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  viewTab === id
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {label}
+              </button>
+            ))}
+          </div>
+
           <button
             type="button"
             onClick={() => {
@@ -887,29 +1018,12 @@ export function PmLab() {
             Reset PM Lab
           </button>
         </div>
+      </div>
 
-        {/* 13-Metric Live Telemetry Strip */}
-        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7">
-          {telemetryCards.map((c) => (
-            <div
-              key={c.label}
-              className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-2"
-            >
-              <div className="text-[10px] font-medium uppercase tracking-wider text-slate-500 truncate">
-                {c.label}
-              </div>
-              <div className="mt-0.5 font-mono text-xs font-semibold text-slate-900 tabular-nums truncate">
-                {c.value}
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Main Workspace */}
-      <section className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-        {/* Left Control Rail */}
-        <aside className="rounded-lg border border-slate-200 bg-white p-4 space-y-4 lg:col-span-4">
+      {/* Main Independent Split Workspace */}
+      <TwoStageSplitGrid>
+        {/* Left Scrollable Control & Experiments Sidebar */}
+        <aside className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 sm:p-5 lg:col-span-4 lg:h-full lg:overflow-y-auto lab-scroll pb-6">
           {/* 3-Way Input Source */}
           <div>
             <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -924,14 +1038,14 @@ export function PmLab() {
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                   1. Message Generator m(t)
                 </span>
-                <div className="flex items-center gap-1 rounded bg-slate-100 p-0.5">
+                <div className="flex items-center gap-1 rounded border border-slate-200 bg-slate-100 p-0.5">
                   <button
                     type="button"
                     onClick={() => setMathMode('classic')}
-                    className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                    className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors ${
                       mathMode === 'classic'
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                     }`}
                   >
                     Preset (5)
@@ -939,10 +1053,10 @@ export function PmLab() {
                   <button
                     type="button"
                     onClick={() => setMathMode('ct')}
-                    className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                    className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors ${
                       mathMode === 'ct'
-                        ? 'bg-white text-blue-700 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                     }`}
                   >
                     All 11 CT
@@ -1176,7 +1290,7 @@ export function PmLab() {
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                   Parameter Control Mode
                 </div>
-                <div className="grid grid-cols-2 gap-1 rounded bg-slate-200/70 p-0.5 text-[11px] font-semibold">
+                <div className="grid grid-cols-2 gap-1 rounded border border-slate-200 bg-slate-200/70 p-0.5 text-[11px] font-semibold">
                   <button
                     type="button"
                     onClick={() => {
@@ -1185,8 +1299,8 @@ export function PmLab() {
                     }}
                     className={`rounded px-2 py-1 transition-colors ${
                       controlMode === 'direct'
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                     }`}
                   >
                     Mode A: Direct (kp)
@@ -1200,8 +1314,8 @@ export function PmLab() {
                     }}
                     className={`rounded px-2 py-1 transition-colors ${
                       controlMode !== 'direct'
-                        ? 'bg-white text-blue-700 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                     }`}
                   >
                     Mode B: Target
@@ -1492,69 +1606,68 @@ export function PmLab() {
               </select>
             </div>
           </div>
+
+          <GuidedExperimentsSidebar
+            title="Guided Experiments (5 Tx + 6 Rx)"
+            groups={pmExperimentGroups}
+            activeId={activeExpId}
+            onSelect={(exp) => {
+              setActiveExpId(exp.id);
+              exp.apply();
+            }}
+            accent="blue"
+          />
         </aside>
 
-        {/* Right Stage */}
-        <div className="space-y-4 lg:col-span-8">
-          {/* View Tab Switcher */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-2.5">
-            <div className="flex flex-wrap gap-1">
-              {(
-                [
-                  { id: 'tx', label: 'Transmitter & Phase', Icon: Radio },
-                  { id: 'spectrum', label: 'Spectrum & Bessel', Icon: Waves },
-                  { id: 'channel', label: 'Channel', Icon: Activity },
-                  { id: 'rx', label: 'Receiver & PLL', Icon: Activity },
-                  { id: 'performance', label: 'Performance Analysis', Icon: ClipboardCheck },
-                  { id: 'compare', label: 'PM vs FM', Icon: GitCompare },
-                  { id: 'all', label: 'All Signals', Icon: Activity },
-                ] as { id: PmViewTab; label: string; Icon: typeof Radio }[]
-              ).map(({ id, label, Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setViewTab(id)}
-                  className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
-                    viewTab === id
-                      ? 'bg-blue-600 text-white'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
+        {/* Right Scrollable Stage */}
+        <section className="min-w-0 space-y-5 lg:col-span-8 lg:h-full lg:overflow-y-auto lab-scroll lg:pr-1 pb-6">
+          {/* 13-Metric Live Telemetry Strip */}
+          <div className="rounded-lg border border-slate-200 bg-white p-4">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7">
+              {telemetryCards.map((c) => (
+                <div
+                  key={c.label}
+                  className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-2"
                 >
-                  <Icon className="h-3.5 w-3.5" />
-                  {label}
-                </button>
+                  <div className="text-[10px] font-medium uppercase tracking-wider text-slate-500 truncate">
+                    {c.label}
+                  </div>
+                  <div className="mt-0.5 font-mono text-xs font-semibold text-slate-900 tabular-nums truncate">
+                    {c.value}
+                  </div>
+                </div>
               ))}
             </div>
-
-            {viewTab === 'tx' && (
-              <div className="flex flex-wrap items-center gap-3 text-xs">
-                <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={syncZoomAllPlots}
-                    onChange={(e) => setSyncZoomAllPlots(e.target.checked)}
-                    className="rounded border-slate-300 text-blue-600"
-                  />
-                  Sync Zoom on Plots 1–5
-                </label>
-                <div className="flex items-center gap-2">
-                  <span className="text-slate-500">Carrier Zoom:</span>
-                  <input
-                    type="range"
-                    min={10}
-                    max={100}
-                    step={5}
-                    value={zoomPercent}
-                    onChange={(e) => setZoomPercent(Number(e.target.value))}
-                    className="w-24 lab-slider"
-                  />
-                  <span className="font-mono text-[11px] text-slate-700 tabular-nums">
-                    {zoomMaxMs.toFixed(1)} ms
-                  </span>
-                </div>
-              </div>
-            )}
           </div>
+
+          {viewTab === 'tx' && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-xs">
+              <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={syncZoomAllPlots}
+                  onChange={(e) => setSyncZoomAllPlots(e.target.checked)}
+                  className="rounded border-slate-300 text-blue-600"
+                />
+                Sync Zoom on Plots 1–5
+              </label>
+              <div className="flex items-center gap-2">
+                <span className="text-slate-600">Carrier Zoom:</span>
+                <input
+                  type="range"
+                  min={10}
+                  max={100}
+                  step={5}
+                  value={zoomPercent}
+                  onChange={(e) => setZoomPercent(Number(e.target.value))}
+                  className="w-28 lab-slider"
+                />
+                <span className="font-mono text-[11px] font-semibold text-slate-800 tabular-nums">
+                  {zoomMaxMs.toFixed(1)} ms
+                </span>
+              </div>
+            </div>
+          )}
 
           {/* Media Playback / Video Frame Reconstruction Cards when Audio/Video active */}
           {inputSource === 'audio' && audioPlayback && (
@@ -1751,39 +1864,75 @@ export function PmLab() {
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    {KNOWN_J0_NULL_BETAS.slice(0, 2).map((betaVal, idx) => (
-                      <button
-                        key={betaVal}
-                        type="button"
-                        onClick={() =>
-                          setParams((p) => ({
-                            ...p,
-                            messageWaveform: 'sine',
-                            messageAmplitude: 1.0,
-                            kp: Number(betaVal.toFixed(4)),
-                          }))
-                        }
-                        className="rounded border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-mono font-semibold text-blue-800 hover:bg-blue-100"
-                      >
-                        J0 Null #{idx + 1} (βp={betaVal.toFixed(4)})
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSpectrumDomain((d) => (d === 'double' ? 'single' : 'double'))
-                      }
-                      className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700"
-                    >
-                      {spectrumDomain === 'double' ? '±f Double' : '+f Single'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSpectrumScale((s) => (s === 'linear' ? 'db' : 'linear'))}
-                      className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700"
-                    >
-                      {spectrumScale === 'linear' ? 'Linear (V)' : 'dBV'}
-                    </button>
+                    {KNOWN_J0_NULL_BETAS.slice(0, 2).map((betaVal, idx) => {
+                      const isNullActive =
+                        params.messageWaveform === 'sine' &&
+                        Math.abs(params.messageAmplitude - 1.0) < 0.01 &&
+                        Math.abs(effectiveParams.kp - betaVal) < 0.005;
+                      return (
+                        <button
+                          key={betaVal}
+                          type="button"
+                          onClick={() =>
+                            setParams((p) => ({
+                              ...p,
+                              messageWaveform: 'sine',
+                              messageAmplitude: 1.0,
+                              kp: Number(betaVal.toFixed(4)),
+                            }))
+                          }
+                          className={`rounded border px-2 py-1 text-[11px] font-mono font-semibold transition-colors ${
+                            isNullActive
+                              ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                              : 'border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100'
+                          }`}
+                        >
+                          J0 Null #{idx + 1} (βp={betaVal.toFixed(4)})
+                        </button>
+                      );
+                    })}
+                    <div className="flex items-center gap-1 rounded border border-slate-200 bg-slate-100 p-0.5">
+                      {(
+                        [
+                          { id: 'double', label: 'Double ±f' },
+                          { id: 'single', label: 'Single +f' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setSpectrumDomain(opt.id)}
+                          className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                            spectrumDomain === opt.id
+                              ? 'bg-blue-600 text-white shadow-xs'
+                              : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-1 rounded border border-slate-200 bg-slate-100 p-0.5">
+                      {(
+                        [
+                          { id: 'linear', label: 'Linear (V)' },
+                          { id: 'db', label: 'Log (dBV)' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setSpectrumScale(opt.id)}
+                          className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                            spectrumScale === opt.id
+                              ? 'bg-blue-600 text-white shadow-xs'
+                              : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
@@ -2081,140 +2230,9 @@ export function PmLab() {
 
           {/* PM vs FM Comparison */}
           {viewTab === 'compare' && <PmFmComparisonPanel contextLab="pm" />}
-        </div>
-      </section>
 
-      {/* Bottom Tabs */}
-      <section className="rounded-lg border border-slate-200 bg-white">
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-5 py-3">
-          {(
-            [
-              { id: 'experiments', label: 'Guided Experiments (5 Tx + 6 Rx)', Icon: FlaskConical },
-              { id: 'tests', label: 'Automated Verification (25 Tests)', Icon: ClipboardCheck },
-              { id: 'theory', label: 'Theory & Chapter 3 Equations', Icon: BookOpen },
-            ] as const
-          ).map(({ id, label, Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setBottomTab(id)}
-              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-                bottomTab === id
-                  ? 'bg-slate-900 text-white'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <div className="p-5">
-          {bottomTab === 'experiments' && (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-              <div className="space-y-2.5">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Transmitter Experiments (Tx-1 to Tx-5)
-                </h3>
-                {[
-                  {
-                    id: 'tx-kp',
-                    title: 'Tx-1: Effect of Phase Sensitivity kp',
-                    desc: 'Observe Δφ = kpAm growing from narrowband into wideband angle modulation while envelope Ac stays constant.',
-                  },
-                  {
-                    id: 'tx-am',
-                    title: 'Tx-2: Effect of Message Amplitude Am',
-                    desc: 'Doubling Am increases both peak phase deviation Δφ and peak frequency deviation Δf proportionally.',
-                  },
-                  {
-                    id: 'tx-fm',
-                    title: 'Tx-3: Effect of Message Frequency fm',
-                    desc: 'In PM, Δφ = kpAm remains invariant with fm, whereas peak frequency deviation Δf = kpAmfm grows linearly!',
-                  },
-                  {
-                    id: 'tx-bessel',
-                    title: 'Tx-4: Bessel Sidebands & J0 Carrier Null',
-                    desc: 'Set βp = 2.4048 rad to extinguish the carrier line J0(βp) = 0 and inspect sideband orders Jn(βp).',
-                  },
-                  {
-                    id: 'tx-nonsin',
-                    title: 'Tx-5: Triangle & Square Wave PM',
-                    desc: 'Inspect how piecewise-smooth slopes vs. smoothed square edges drive step jumps and impulses in fi(t).',
-                  },
-                ].map((exp) => (
-                  <button
-                    key={exp.id}
-                    type="button"
-                    onClick={() => runGuidedExperiment(exp.id)}
-                    className={`w-full text-left rounded-md border p-3 transition-colors ${
-                      activeExpId === exp.id
-                        ? 'border-blue-600 bg-blue-50/60'
-                        : 'border-slate-200 bg-slate-50 hover:bg-slate-100'
-                    }`}
-                  >
-                    <div className="text-xs font-semibold text-slate-900">{exp.title}</div>
-                    <div className="mt-0.5 text-[11px] text-slate-600">{exp.desc}</div>
-                  </button>
-                ))}
-              </div>
-
-              <div className="space-y-2.5">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Receiver Experiments (Rx-1 to Rx-6)
-                </h3>
-                {[
-                  {
-                    id: 'rx-ideal',
-                    title: 'Rx-1: Ideal Coherent PLL PM Demodulation',
-                    desc: 'Recover m(t) directly from tracked carrier phase deviation kp m(t) with correlation ρ > 0.995.',
-                  },
-                  {
-                    id: 'rx-noise',
-                    title: 'Rx-2: AWGN Noise, Attenuation & Amplitude Limiter',
-                    desc: 'Observe how channel attenuation and noise corrupt envelope before the limiter strips AM noise.',
-                  },
-                  {
-                    id: 'rx-track',
-                    title: 'Rx-3: Dynamic Phase Tracking Under 35° Disturbance',
-                    desc: 'Verify Type-2 PLL acquisition and steady-state phase tracking through static channel phase offsets.',
-                  },
-                  {
-                    id: 'rx-bw',
-                    title: 'Rx-4: Narrow PLL Loop Bandwidth Tradeoff',
-                    desc: 'Reduce PLL bandwidth to 55 Hz and observe amplitude lag vs. out-of-band noise rejection.',
-                  },
-                  {
-                    id: 'rx-offset',
-                    title: 'Rx-5: Frequency Offset Beyond Tracking Range',
-                    desc: 'Inject a 220 Hz carrier offset exceeding the 120 Hz pull-in range to trigger cycle slipping and loss of lock.',
-                  },
-                  {
-                    id: 'rx-alt',
-                    title: 'Rx-6: PLL vs. Frequency Detector + Integrator',
-                    desc: 'Compare clean PLL phase recovery against the DC integration drift of frequency discrimination followed by ∫dt.',
-                  },
-                ].map((exp) => (
-                  <button
-                    key={exp.id}
-                    type="button"
-                    onClick={() => runGuidedExperiment(exp.id)}
-                    className={`w-full text-left rounded-md border p-3 transition-colors ${
-                      activeExpId === exp.id
-                        ? 'border-blue-600 bg-blue-50/60'
-                        : 'border-slate-200 bg-slate-50 hover:bg-slate-100'
-                    }`}
-                  >
-                    <div className="text-xs font-semibold text-slate-900">{exp.title}</div>
-                    <div className="mt-0.5 text-[11px] text-slate-600">{exp.desc}</div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {bottomTab === 'tests' && (
+          {/* Automated Verification Suite (Moved inside Right Stage) */}
+          {viewTab === 'tests' && (
             <TestReportPanel
               title="Phase Modulation (PM) Laboratory — 25-Case Automated Verification Suite"
               subtitle="Validates waveform equations, instantaneous phase/frequency, Δφ/Δf scaling, Bessel nulls, Carson bandwidth, PLL tracking, and audio reconstruction."
@@ -2224,42 +2242,45 @@ export function PmLab() {
             />
           )}
 
-          {bottomTab === 'theory' && (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 text-xs text-slate-700 leading-relaxed">
-              <div className="rounded-md border border-slate-200 bg-slate-50 p-4 space-y-2">
-                <h3 className="font-semibold text-slate-900">1. PM Time-Domain &amp; Spectral Equations</h3>
-                <p className="font-mono text-[11px] bg-white p-2 rounded border border-slate-200">
-                  s_PM(t) = Ac cos[2πfct + kp m(t)]
-                  <br />
-                  ψ(t) = 2πfct + kp m(t),   fi(t) = fc + (kp / 2π) · dm(t)/dt
-                </p>
-                <p>
-                  For a single tone <span className="font-mono">m(t) = Am cos(2πfmt)</span>, peak phase
-                  deviation is <span className="font-mono">βp = kp Am</span> (independent of{' '}
-                  <span className="font-mono">fm</span>), while peak frequency deviation is{' '}
-                  <span className="font-mono">Δf = kp Am fm</span>. By Jacobi–Anger expansion, the
-                  spectrum consists of sideband pairs at <span className="font-mono">fc ± n fm</span>{' '}
-                  with magnitudes <span className="font-mono">Ac |Jn(βp)|</span> and Carson bandwidth{' '}
-                  <span className="font-mono">B_PM ≈ 2(Δf + W)</span>.
-                </p>
-              </div>
-              <div className="rounded-md border border-slate-200 bg-slate-50 p-4 space-y-2">
-                <h3 className="font-semibold text-slate-900">2. Limiter &amp; Coherent PLL Receiver</h3>
-                <p className="font-mono text-[11px] bg-white p-2 rounded border border-slate-200">
-                  Hard Limiter → Bandpass → PLL Phase Detector → Loop Filter → VCO Tracked Phase φ̂(t)
-                </p>
-                <p>
-                  An amplitude limiter removes envelope variations introduced by channel fading or
-                  additive noise because PM information resides purely in carrier phase zero-crossings.
-                  The Type-2 PLL aligns its VCO phase to the received signal; removing the carrier ramp
-                  yields <span className="font-mono">kp m(t)</span> directly without the DC-offset
-                  runaway caused by integrating a frequency discriminator output.
-                </p>
+          {/* Theory & Chapter 3 Equations (Moved inside Right Stage) */}
+          {viewTab === 'theory' && (
+            <div className="rounded-lg border border-slate-200 bg-white p-5">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 text-xs text-slate-700 leading-relaxed">
+                <div className="rounded-md border border-slate-200 bg-slate-50 p-4 space-y-2">
+                  <h3 className="font-semibold text-slate-900">1. PM Time-Domain &amp; Spectral Equations</h3>
+                  <p className="font-mono text-[11px] bg-white p-2 rounded border border-slate-200">
+                    s_PM(t) = Ac cos[2πfct + kp m(t)]
+                    <br />
+                    ψ(t) = 2πfct + kp m(t),   fi(t) = fc + (kp / 2π) · dm(t)/dt
+                  </p>
+                  <p>
+                    For a single tone <span className="font-mono">m(t) = Am cos(2πfmt)</span>, peak phase
+                    deviation is <span className="font-mono">βp = kp Am</span> (independent of{' '}
+                    <span className="font-mono">fm</span>), while peak frequency deviation is{' '}
+                    <span className="font-mono">Δf = kp Am fm</span>. By Jacobi–Anger expansion, the
+                    spectrum consists of sideband pairs at <span className="font-mono">fc ± n fm</span>{' '}
+                    with magnitudes <span className="font-mono">Ac |Jn(βp)|</span> and Carson bandwidth{' '}
+                    <span className="font-mono">B_PM ≈ 2(Δf + W)</span>.
+                  </p>
+                </div>
+                <div className="rounded-md border border-slate-200 bg-slate-50 p-4 space-y-2">
+                  <h3 className="font-semibold text-slate-900">2. Limiter &amp; Coherent PLL Receiver</h3>
+                  <p className="font-mono text-[11px] bg-white p-2 rounded border border-slate-200">
+                    Hard Limiter → Bandpass → PLL Phase Detector → Loop Filter → VCO Tracked Phase φ̂(t)
+                  </p>
+                  <p>
+                    An amplitude limiter removes envelope variations introduced by channel fading or
+                    additive noise because PM information resides purely in carrier phase zero-crossings.
+                    The Type-2 PLL aligns its VCO phase to the received signal; removing the carrier ramp
+                    yields <span className="font-mono">kp m(t)</span> directly without the DC-offset
+                    runaway caused by integrating a frequency discriminator output.
+                  </p>
+                </div>
               </div>
             </div>
           )}
-        </div>
-      </section>
+        </section>
+      </TwoStageSplitGrid>
     </div>
   );
 }

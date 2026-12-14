@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Cpu,
-  FlaskConical,
   GitCompare,
   Radio,
   RefreshCw,
@@ -18,6 +17,10 @@ import { ChannelAnalysisPanel } from '../components/ChannelAnalysisPanel';
 import { ChannelControlsCard } from '../components/ChannelControlsCard';
 import { ControlSlider } from '../components/ControlSlider';
 import { CtSignalControls } from '../components/CtSignalControls';
+import {
+  GuidedExperimentsSidebar,
+  type SidebarExperimentGroup,
+} from '../components/GuidedExperimentsSidebar';
 import {
   AudioPlaybackComparisonCard,
   AudioSourceControls,
@@ -33,6 +36,7 @@ import {
 import { PlotlyChart } from '../components/PlotlyChart';
 import { PmFmComparisonPanel } from '../components/PmFmComparisonPanel';
 import { TestReportPanel } from '../components/TestReportPanel';
+import { TwoStageSplitGrid } from '../components/TwoStageSplitGrid';
 import {
   evaluateArmstrongDesign,
   KNOWN_J0_NULL_BETAS,
@@ -126,7 +130,16 @@ const DEFAULT_ARMSTRONG_DESIGN: ArmstrongDesignInput = {
   n2: 10,
 };
 
-type FmViewTab = 'tx' | 'spectrum' | 'arch' | 'channel' | 'rx' | 'performance' | 'compare';
+type FmViewTab =
+  | 'tx'
+  | 'spectrum'
+  | 'arch'
+  | 'channel'
+  | 'rx'
+  | 'performance'
+  | 'compare'
+  | 'tests'
+  | 'theory';
 
 function toDbArray(arr: Float64Array): number[] {
   return Array.from(arr, (v) => 20 * Math.log10(Math.max(v, 1e-6)));
@@ -147,7 +160,6 @@ export function FmLab() {
   const [targetDeltaFHz, setTargetDeltaFHz] = useState<number>(90);
   const [syncZoomAllPlots, setSyncZoomAllPlots] = useState<boolean>(false);
   const [viewTab, setViewTab] = useState<FmViewTab>('tx');
-  const [bottomTab, setBottomTab] = useState<'experiments' | 'tests' | 'theory'>('experiments');
   const [spectrumDomain, setSpectrumDomain] = useState<'double' | 'single'>('double');
   const [spectrumScale, setSpectrumScale] = useState<'linear' | 'db'>('linear');
   const [zoomPercent, setZoomPercent] = useState(35);
@@ -832,29 +844,154 @@ export function FmLab() {
     { label: 'Correlation ρ', value: sim.metrics.correlation.toFixed(5) },
   ];
 
+  const fmExperimentGroups: SidebarExperimentGroup[] = [
+    {
+      label: 'Transmitter Experiments (Tx-1 to Tx-6)',
+      experiments: [
+        {
+          id: 'tx-kf',
+          title: 'Tx-1: Effect of Frequency Sensitivity kf',
+          description:
+            'Increase kf to widen Δf = kf Am and expand carrier cycles when m(t) < 0 vs. compress when m(t) > 0.',
+          apply: () => runGuidedExperiment('tx-kf'),
+        },
+        {
+          id: 'tx-am',
+          title: 'Tx-2: Effect of Message Amplitude Am',
+          description:
+            'Increasing Am raises both Δf = kf Am and modulation index βf proportionally.',
+          apply: () => runGuidedExperiment('tx-am'),
+        },
+        {
+          id: 'tx-fm',
+          title: 'Tx-3: Effect of Message Frequency fm',
+          description:
+            'In FM, peak deviation Δf stays invariant while βf = Δf/fm decreases inversely with fm!',
+          apply: () => runGuidedExperiment('tx-fm'),
+        },
+        {
+          id: 'tx-bessel',
+          title: 'Tx-4: Bessel Spectrum & J0 Carrier Null',
+          description:
+            'Tune βf = 2.4048 so J0(βf) = 0 extinguishes the carrier and inspect sideband magnitudes.',
+          apply: () => runGuidedExperiment('tx-bessel'),
+        },
+        {
+          id: 'tx-armstrong',
+          title: 'Tx-5: Armstrong 96 MHz Indirect FM Chain',
+          description:
+            'Verify n1 = 25, LO = 14.6 MHz (difference), n2 = 10 producing 96.000 MHz & 75.00 kHz deviation.',
+          apply: () => runGuidedExperiment('tx-armstrong'),
+        },
+        {
+          id: 'tx-audio',
+          title: 'Tx-6: Audio FM Modulation & Playback',
+          description:
+            'Transmit real Web Audio samples over an FM AWGN channel and audition original vs. recovered WAV.',
+          apply: () => runGuidedExperiment('tx-audio'),
+        },
+      ],
+    },
+    {
+      label: 'Receiver Experiments (Rx-1 to Rx-6)',
+      experiments: [
+        {
+          id: 'rx-slope',
+          title: 'Rx-1: Slope Detector FM-to-AM Skirt',
+          description:
+            'Observe envelope conversion on a single off-tuned LC bandpass skirt and inspect second-harmonic distortion.',
+          apply: () => runGuidedExperiment('rx-slope'),
+        },
+        {
+          id: 'rx-balanced',
+          title: 'Rx-2: Balanced Frequency Discriminator',
+          description:
+            'Push-pull upper/lower resonant tanks cancel even-order distortion and improve linearity over single-slope.',
+          apply: () => runGuidedExperiment('rx-balanced'),
+        },
+        {
+          id: 'rx-quad',
+          title: 'Rx-3: Quadrature Coincidence Detector',
+          description:
+            'Multiply r(t) by its 90°-nominal resonant tank shifted version to extract instantaneous frequency.',
+          apply: () => runGuidedExperiment('rx-quad'),
+        },
+        {
+          id: 'rx-pll',
+          title: 'Rx-4: PLL FM Demodulator',
+          description:
+            'Track instantaneous frequency directly through the closed-loop VCO control voltage for best SNR & lowest THD.',
+          apply: () => runGuidedExperiment('rx-pll'),
+        },
+        {
+          id: 'rx-limiter',
+          title: 'Rx-5: Amplitude Limiter Noise Suppression',
+          description:
+            'Inspect how clipping + bandpass strips AM envelope fluctuations caused by channel noise before FM detection.',
+          apply: () => runGuidedExperiment('rx-limiter'),
+        },
+        {
+          id: 'rx-threshold',
+          title: 'Rx-6: FM Threshold Effect (SNR = 4 dB Cliff)',
+          description:
+            'Lower channel SNR below ~10 dB to observe impulsive click noise and the sharp FM threshold cliff.',
+          apply: () => runGuidedExperiment('rx-threshold'),
+        },
+      ],
+    },
+  ];
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <section className="rounded-lg border border-slate-200 bg-white p-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1.5 max-w-4xl">
-            <div className="text-xs font-medium text-slate-500">
-              Chapter 3 · Angle Modulation · Direct VCO &amp; Armstrong Indirect FM · 4 FM Detectors
-            </div>
-            <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-              Frequency Modulation (FM) – Transmitter and Receiver Laboratory
-            </h1>
-            <p className="text-xs leading-relaxed text-slate-600">
-              Explore wide-swing frequency modulation{' '}
-              <span className="font-mono font-medium text-slate-800">
-                s_FM(t) = Ac cos[2πfct + 2πkf ∫m(τ)dτ]
-              </span>
-              , instantaneous frequency{' '}
-              <span className="font-mono font-medium text-slate-800">fi(t) = fc + kf m(t)</span>,
-              Bessel sideband nulls, Carson&apos;s rule, Direct VCO vs. Armstrong Indirect 96 MHz
-              broadcast synthesis, AWGN + FM threshold effect, and 4 real FM detectors side by side.
-            </p>
+    <div className="flex flex-col gap-3">
+      {/* Compact Fixed Lab Header */}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3">
+        <div className="min-w-0 max-w-2xl">
+          <div className="text-[11px] font-medium text-slate-500">
+            Chapter 3 · Angle Modulation · Direct VCO &amp; Armstrong Indirect FM · 4 FM Detectors
           </div>
+          <h1 className="text-lg font-bold tracking-tight text-slate-900">
+            Frequency Modulation (FM) – Transmitter and Receiver Laboratory
+          </h1>
+          <p className="mt-0.5 text-xs leading-snug text-slate-600">
+            Wide-swing FM{' '}
+            <span className="font-mono font-medium text-slate-800">
+              s_FM(t) = Ac cos[2πfct + 2πkf ∫m(τ)dτ]
+            </span>
+            , Direct VCO vs. Armstrong 96 MHz synthesis, AWGN threshold, and 4 real FM detectors.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1 rounded-md border border-slate-200 bg-slate-100 p-0.5">
+            {(
+              [
+                { id: 'tx', label: 'Transmitter & Dev', Icon: Radio },
+                { id: 'spectrum', label: 'Spectrum & Bessel', Icon: Waves },
+                { id: 'arch', label: 'VCO & Armstrong', Icon: Cpu },
+                { id: 'channel', label: 'Channel', Icon: Activity },
+                { id: 'rx', label: '4 FM Detectors', Icon: Activity },
+                { id: 'performance', label: 'Performance', Icon: ClipboardCheck },
+                { id: 'compare', label: 'PM vs FM', Icon: GitCompare },
+                { id: 'tests', label: 'Tests (31)', Icon: ClipboardCheck },
+                { id: 'theory', label: 'Theory', Icon: BookOpen },
+              ] as { id: FmViewTab; label: string; Icon: typeof Radio }[]
+            ).map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setViewTab(id)}
+                className={`flex items-center gap-1 rounded px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  viewTab === id
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {label}
+              </button>
+            ))}
+          </div>
+
           <button
             type="button"
             onClick={() => {
@@ -874,29 +1011,12 @@ export function FmLab() {
             Reset FM Lab
           </button>
         </div>
+      </div>
 
-        {/* 14-Metric Live Telemetry Strip */}
-        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-7">
-          {telemetryCards.map((c) => (
-            <div
-              key={c.label}
-              className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-2"
-            >
-              <div className="text-[10px] font-medium uppercase tracking-wider text-slate-500 truncate">
-                {c.label}
-              </div>
-              <div className="mt-0.5 font-mono text-xs font-semibold text-slate-900 tabular-nums truncate">
-                {c.value}
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Main Workspace */}
-      <section className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-        {/* Left Control Rail */}
-        <aside className="rounded-lg border border-slate-200 bg-white p-4 space-y-4 lg:col-span-4">
+      {/* Main Independent Split Workspace */}
+      <TwoStageSplitGrid>
+        {/* Left Scrollable Control & Experiments Sidebar */}
+        <aside className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 sm:p-5 lg:col-span-4 lg:h-full lg:overflow-y-auto lab-scroll pb-6">
           {/* 3-Way Input Source */}
           <div>
             <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -911,14 +1031,14 @@ export function FmLab() {
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                   1. Message Generator m(t)
                 </span>
-                <div className="flex items-center gap-1 rounded bg-slate-100 p-0.5">
+                <div className="flex items-center gap-1 rounded border border-slate-200 bg-slate-100 p-0.5">
                   <button
                     type="button"
                     onClick={() => setMathMode('classic')}
-                    className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                    className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors ${
                       mathMode === 'classic'
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                     }`}
                   >
                     Preset (5)
@@ -926,10 +1046,10 @@ export function FmLab() {
                   <button
                     type="button"
                     onClick={() => setMathMode('ct')}
-                    className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                    className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors ${
                       mathMode === 'ct'
-                        ? 'bg-white text-emerald-700 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                     }`}
                   >
                     All 11 CT
@@ -1117,7 +1237,7 @@ export function FmLab() {
                 </span>
               )}
             </div>
-            <div className="grid grid-cols-2 gap-1 rounded-md bg-slate-100 p-1">
+            <div className="grid grid-cols-2 gap-1 rounded-md border border-slate-200 bg-slate-100 p-1">
               {(
                 [
                   { id: 'direct-vco', label: 'Direct VCO' },
@@ -1128,10 +1248,10 @@ export function FmLab() {
                   key={m.id}
                   type="button"
                   onClick={() => setParams((p) => ({ ...p, txMethod: m.id }))}
-                  className={`rounded px-2 py-1 text-xs font-semibold ${
+                  className={`rounded px-2 py-1 text-xs font-semibold transition-colors ${
                     params.txMethod === m.id
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                   }`}
                 >
                   {m.label}
@@ -1144,7 +1264,7 @@ export function FmLab() {
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                   Parameter Control Mode
                 </div>
-                <div className="grid grid-cols-2 gap-1 rounded bg-slate-200/70 p-0.5 text-[11px] font-semibold">
+                <div className="grid grid-cols-2 gap-1 rounded border border-slate-200 bg-slate-200/70 p-0.5 text-[11px] font-semibold">
                   <button
                     type="button"
                     onClick={() => {
@@ -1153,8 +1273,8 @@ export function FmLab() {
                     }}
                     className={`rounded px-2 py-1 transition-colors ${
                       controlMode === 'direct'
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                     }`}
                   >
                     Mode A: Direct (kf)
@@ -1168,8 +1288,8 @@ export function FmLab() {
                     }}
                     className={`rounded px-2 py-1 transition-colors ${
                       controlMode !== 'direct'
-                        ? 'bg-white text-emerald-700 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                     }`}
                   >
                     Mode B: Target
@@ -1470,68 +1590,68 @@ export function FmLab() {
               </select>
             </div>
           </div>
+
+          <GuidedExperimentsSidebar
+            title="Guided Experiments (6 Tx + 6 Rx)"
+            groups={fmExperimentGroups}
+            activeId={activeExpId}
+            onSelect={(exp) => {
+              setActiveExpId(exp.id);
+              exp.apply();
+            }}
+            accent="emerald"
+          />
         </aside>
 
-        {/* Right Stage */}
-        <div className="space-y-4 lg:col-span-8">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-2.5">
-            <div className="flex flex-wrap gap-1">
-              {(
-                [
-                  { id: 'tx', label: 'Transmitter & Deviation', Icon: Radio },
-                  { id: 'spectrum', label: 'Spectrum & Bessel', Icon: Waves },
-                  { id: 'arch', label: 'VCO & Armstrong (96 MHz)', Icon: Cpu },
-                  { id: 'channel', label: 'Channel', Icon: Activity },
-                  { id: 'rx', label: 'Receiver & 4 Detectors', Icon: Activity },
-                  { id: 'performance', label: 'Performance Analysis', Icon: ClipboardCheck },
-                  { id: 'compare', label: 'PM vs FM', Icon: GitCompare },
-                ] as { id: FmViewTab; label: string; Icon: typeof Radio }[]
-              ).map(({ id, label, Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setViewTab(id)}
-                  className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
-                    viewTab === id
-                      ? 'bg-emerald-600 text-white'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
+        {/* Right Scrollable Stage */}
+        <section className="min-w-0 space-y-5 lg:col-span-8 lg:h-full lg:overflow-y-auto lab-scroll lg:pr-1 pb-6">
+          {/* 14-Metric Live Telemetry Strip */}
+          <div className="rounded-lg border border-slate-200 bg-white p-4">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-7">
+              {telemetryCards.map((c) => (
+                <div
+                  key={c.label}
+                  className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-2"
                 >
-                  <Icon className="h-3.5 w-3.5" />
-                  {label}
-                </button>
+                  <div className="text-[10px] font-medium uppercase tracking-wider text-slate-500 truncate">
+                    {c.label}
+                  </div>
+                  <div className="mt-0.5 font-mono text-xs font-semibold text-slate-900 tabular-nums truncate">
+                    {c.value}
+                  </div>
+                </div>
               ))}
             </div>
-
-            {viewTab === 'tx' && (
-              <div className="flex flex-wrap items-center gap-3 text-xs">
-                <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-600 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={syncZoomAllPlots}
-                    onChange={(e) => setSyncZoomAllPlots(e.target.checked)}
-                    className="rounded border-slate-300 text-emerald-600"
-                  />
-                  Sync Zoom on Plots 1–5
-                </label>
-                <div className="flex items-center gap-2">
-                  <span className="text-slate-500">Carrier Zoom:</span>
-                  <input
-                    type="range"
-                    min={10}
-                    max={100}
-                    step={5}
-                    value={zoomPercent}
-                    onChange={(e) => setZoomPercent(Number(e.target.value))}
-                    className="w-24 lab-slider"
-                  />
-                  <span className="font-mono text-[11px] text-slate-700 tabular-nums">
-                    {zoomMaxMs.toFixed(1)} ms
-                  </span>
-                </div>
-              </div>
-            )}
           </div>
+
+          {viewTab === 'tx' && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-xs">
+              <label className="flex items-center gap-1.5 text-[11px] font-medium text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={syncZoomAllPlots}
+                  onChange={(e) => setSyncZoomAllPlots(e.target.checked)}
+                  className="rounded border-slate-300 text-emerald-600"
+                />
+                Sync Zoom on Plots 1–5
+              </label>
+              <div className="flex items-center gap-2">
+                <span className="text-slate-600">Carrier Zoom:</span>
+                <input
+                  type="range"
+                  min={10}
+                  max={100}
+                  step={5}
+                  value={zoomPercent}
+                  onChange={(e) => setZoomPercent(Number(e.target.value))}
+                  className="w-28 lab-slider"
+                />
+                <span className="font-mono text-[11px] font-semibold text-slate-800 tabular-nums">
+                  {zoomMaxMs.toFixed(1)} ms
+                </span>
+              </div>
+            </div>
+          )}
 
           {/* Media Playback / Video Frame Reconstruction Cards when Audio/Video active */}
           {inputSource === 'audio' && audioPlayback && (
@@ -1813,39 +1933,75 @@ export function FmLab() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  {KNOWN_J0_NULL_BETAS.slice(0, 2).map((betaVal, idx) => (
-                    <button
-                      key={betaVal}
-                      type="button"
-                      onClick={() =>
-                        setParams((p) => ({
-                          ...p,
-                          messageWaveform: 'cosine',
-                          messageAmplitude: 1.0,
-                          kf: Number((betaVal * p.messageFrequency).toFixed(2)),
-                        }))
-                      }
-                      className="rounded border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-mono font-semibold text-emerald-800 hover:bg-emerald-100"
-                    >
-                      J0 Null #{idx + 1} (βf={betaVal.toFixed(4)})
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSpectrumDomain((d) => (d === 'double' ? 'single' : 'double'))
-                    }
-                    className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700"
-                  >
-                    {spectrumDomain === 'double' ? '±f Double' : '+f Single'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSpectrumScale((s) => (s === 'linear' ? 'db' : 'linear'))}
-                    className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700"
-                  >
-                    {spectrumScale === 'linear' ? 'Linear (V)' : 'dBV'}
-                  </button>
+                  {KNOWN_J0_NULL_BETAS.slice(0, 2).map((betaVal, idx) => {
+                    const isNullActive =
+                      params.messageWaveform === 'cosine' &&
+                      Math.abs(params.messageAmplitude - 1.0) < 0.01 &&
+                      Math.abs(sim.metrics.fmModulationIndex - betaVal) < 0.01;
+                    return (
+                      <button
+                        key={betaVal}
+                        type="button"
+                        onClick={() =>
+                          setParams((p) => ({
+                            ...p,
+                            messageWaveform: 'cosine',
+                            messageAmplitude: 1.0,
+                            kf: Number((betaVal * p.messageFrequency).toFixed(2)),
+                          }))
+                        }
+                        className={`rounded border px-2 py-1 text-[11px] font-mono font-semibold transition-colors ${
+                          isNullActive
+                            ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
+                            : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                        }`}
+                      >
+                        J0 Null #{idx + 1} (βf={betaVal.toFixed(4)})
+                      </button>
+                    );
+                  })}
+                  <div className="flex items-center gap-1 rounded border border-slate-200 bg-slate-100 p-0.5">
+                    {(
+                      [
+                        { id: 'double', label: 'Double ±f' },
+                        { id: 'single', label: 'Single +f' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setSpectrumDomain(opt.id)}
+                        className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                          spectrumDomain === opt.id
+                            ? 'bg-emerald-600 text-white shadow-xs'
+                            : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-1 rounded border border-slate-200 bg-slate-100 p-0.5">
+                    {(
+                      [
+                        { id: 'linear', label: 'Linear (V)' },
+                        { id: 'db', label: 'Log (dBV)' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setSpectrumScale(opt.id)}
+                        className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                          spectrumScale === opt.id
+                            ? 'bg-emerald-600 text-white shadow-xs'
+                            : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
@@ -1942,7 +2098,14 @@ export function FmLab() {
                     <button
                       type="button"
                       onClick={() => setArmstrongDesign(DEFAULT_ARMSTRONG_DESIGN)}
-                      className="rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                      className={`rounded border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                        armstrongDesign.n1 === DEFAULT_ARMSTRONG_DESIGN.n1 &&
+                        armstrongDesign.n2 === DEFAULT_ARMSTRONG_DESIGN.n2 &&
+                        armstrongDesign.mixerLoHz === DEFAULT_ARMSTRONG_DESIGN.mixerLoHz &&
+                        armstrongDesign.mixerMode === DEFAULT_ARMSTRONG_DESIGN.mixerMode
+                          ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
+                          : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                      }`}
                     >
                       Load Ch.3 Valid Chain (25 / 14.6 MHz / 10)
                     </button>
@@ -1951,7 +2114,11 @@ export function FmLab() {
                       onClick={() =>
                         setArmstrongDesign((d) => ({ ...d, n1: 32, n2: 24 }))
                       }
-                      className="rounded border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-800 hover:bg-rose-100"
+                      className={`rounded border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                        armstrongDesign.n1 === 32 && armstrongDesign.n2 === 24
+                          ? 'border-rose-600 bg-rose-600 text-white shadow-xs'
+                          : 'border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100'
+                      }`}
                     >
                       Test Invalid Chain
                     </button>
@@ -2311,145 +2478,9 @@ export function FmLab() {
 
           {/* PM vs FM Comparison */}
           {viewTab === 'compare' && <PmFmComparisonPanel contextLab="fm" />}
-        </div>
-      </section>
 
-      {/* Bottom Tabs */}
-      <section className="rounded-lg border border-slate-200 bg-white">
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-5 py-3">
-          {(
-            [
-              { id: 'experiments', label: 'Guided Experiments (6 Tx + 6 Rx)', Icon: FlaskConical },
-              { id: 'tests', label: 'Automated Verification (31 Tests)', Icon: ClipboardCheck },
-              { id: 'theory', label: 'Theory & Block Diagrams', Icon: BookOpen },
-            ] as const
-          ).map(({ id, label, Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setBottomTab(id)}
-              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-                bottomTab === id
-                  ? 'bg-slate-900 text-white'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <div className="p-5">
-          {bottomTab === 'experiments' && (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-              <div className="space-y-2.5">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Transmitter Experiments (Tx-1 to Tx-6)
-                </h3>
-                {[
-                  {
-                    id: 'tx-kf',
-                    title: 'Tx-1: Effect of Frequency Sensitivity kf',
-                    desc: 'Increase kf to widen Δf = kf Am and expand carrier cycles when m(t) < 0 vs. compress when m(t) > 0.',
-                  },
-                  {
-                    id: 'tx-am',
-                    title: 'Tx-2: Effect of Message Amplitude Am',
-                    desc: 'Increasing Am raises both Δf = kf Am and modulation index βf proportionally.',
-                  },
-                  {
-                    id: 'tx-fm',
-                    title: 'Tx-3: Effect of Message Frequency fm',
-                    desc: 'In FM, peak deviation Δf stays invariant while βf = Δf/fm decreases inversely with fm!',
-                  },
-                  {
-                    id: 'tx-bessel',
-                    title: 'Tx-4: Bessel Spectrum & J0 Carrier Null',
-                    desc: 'Tune βf = 2.4048 so J0(βf) = 0 extinguishes the carrier and inspect sideband magnitudes.',
-                  },
-                  {
-                    id: 'tx-armstrong',
-                    title: 'Tx-5: Armstrong 96 MHz Indirect FM Chain',
-                    desc: 'Verify n1 = 25, LO = 14.6 MHz (difference), n2 = 10 producing 96.000 MHz & 75.00 kHz deviation.',
-                  },
-                  {
-                    id: 'tx-audio',
-                    title: 'Tx-6: Audio FM Modulation & Playback',
-                    desc: 'Transmit real Web Audio samples over an FM AWGN channel and audition original vs. recovered WAV.',
-                  },
-                ].map((exp) => (
-                  <button
-                    key={exp.id}
-                    type="button"
-                    onClick={() => runGuidedExperiment(exp.id)}
-                    className={`w-full text-left rounded-md border p-3 transition-colors ${
-                      activeExpId === exp.id
-                        ? 'border-emerald-600 bg-emerald-50/60'
-                        : 'border-slate-200 bg-slate-50 hover:bg-slate-100'
-                    }`}
-                  >
-                    <div className="text-xs font-semibold text-slate-900">{exp.title}</div>
-                    <div className="mt-0.5 text-[11px] text-slate-600">{exp.desc}</div>
-                  </button>
-                ))}
-              </div>
-
-              <div className="space-y-2.5">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Receiver Experiments (Rx-1 to Rx-6)
-                </h3>
-                {[
-                  {
-                    id: 'rx-slope',
-                    title: 'Rx-1: Slope Detector FM-to-AM Skirt',
-                    desc: 'Observe envelope conversion on a single off-tuned LC bandpass skirt and inspect second-harmonic distortion.',
-                  },
-                  {
-                    id: 'rx-balanced',
-                    title: 'Rx-2: Balanced Frequency Discriminator',
-                    desc: 'Push-pull upper/lower resonant tanks cancel even-order distortion and improve linearity over single-slope.',
-                  },
-                  {
-                    id: 'rx-quad',
-                    title: 'Rx-3: Quadrature Coincidence Detector',
-                    desc: 'Multiply r(t) by its 90°-nominal resonant tank shifted version to extract instantaneous frequency.',
-                  },
-                  {
-                    id: 'rx-pll',
-                    title: 'Rx-4: PLL FM Demodulator',
-                    desc: 'Track instantaneous frequency directly through the closed-loop VCO control voltage for best SNR & lowest THD.',
-                  },
-                  {
-                    id: 'rx-limiter',
-                    title: 'Rx-5: Amplitude Limiter Noise Suppression',
-                    desc: 'Inspect how clipping + bandpass strips AM envelope fluctuations caused by channel noise before FM detection.',
-                  },
-                  {
-                    id: 'rx-threshold',
-                    title: 'Rx-6: FM Threshold Effect (SNR = 4 dB Cliff)',
-                    desc: 'Lower channel SNR below ~10 dB to observe impulsive click noise and the sharp FM threshold cliff.',
-                  },
-                ].map((exp) => (
-                  <button
-                    key={exp.id}
-                    type="button"
-                    onClick={() => runGuidedExperiment(exp.id)}
-                    className={`w-full text-left rounded-md border p-3 transition-colors ${
-                      activeExpId === exp.id
-                        ? 'border-emerald-600 bg-emerald-50/60'
-                        : 'border-slate-200 bg-slate-50 hover:bg-slate-100'
-                    }`}
-                  >
-                    <div className="text-xs font-semibold text-slate-900">{exp.title}</div>
-                    <div className="mt-0.5 text-[11px] text-slate-600">{exp.desc}</div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {bottomTab === 'tests' && (
+          {/* Automated Verification Suite (Moved inside Right Stage) */}
+          {viewTab === 'tests' && (
             <TestReportPanel
               title="Frequency Modulation (FM) Laboratory — 31-Case Automated Verification Suite"
               subtitle="Validates FM equations, instant frequency, βf/D/Carson scaling, Bessel nulls, Armstrong 96 MHz chain, all 4 detectors, FM threshold, and audio playback."
@@ -2459,37 +2490,40 @@ export function FmLab() {
             />
           )}
 
-          {bottomTab === 'theory' && (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 text-xs text-slate-700 leading-relaxed">
-              <div className="rounded-md border border-slate-200 bg-slate-50 p-4 space-y-2">
-                <h3 className="font-semibold text-slate-900">1. Direct VCO &amp; Armstrong Indirect FM</h3>
-                <p className="font-mono text-[11px] bg-white p-2 rounded border border-slate-200">
-                  s_FM(t) = Ac cos[2πfct + 2πkf ∫m(τ)dτ]
-                  <br />
-                  fi(t) = fc + kf m(t),   Δf = kf max|m(t)|,   βf = Δf / fm,   B_FM ≈ 2(Δf + W)
-                </p>
-                <p>
-                  Direct FM modulates a voltage-controlled oscillator directly, yielding large{' '}
-                  <span className="font-mono">Δf</span> but risking crystal drift. Armstrong indirect
-                  FM starts with a crystal-stabilized narrowband phase modulator (integrating{' '}
-                  <span className="font-mono">m(t)</span> first) and uses frequency multipliers{' '}
-                  <span className="font-mono">n1·n2</span> plus a heterodyne mixer (which shifts{' '}
-                  <span className="font-mono">fc</span> without altering <span className="font-mono">Δf</span>).
-                </p>
-              </div>
-              <div className="rounded-md border border-slate-200 bg-slate-50 p-4 space-y-2">
-                <h3 className="font-semibold text-slate-900">2. Four FM Demodulation Topologies &amp; Threshold</h3>
-                <p>
-                  • <span className="font-semibold">Slope Detector:</span> Converts frequency swings into AM on one LC skirt; simple but exhibits curved-skirt even harmonic distortion.
-                  <br />• <span className="font-semibold">Balanced Discriminator:</span> Two opposed resonant tanks (<span className="font-mono">fc ± Δ</span>) cancel even harmonics.
-                  <br />• <span className="font-semibold">Quadrature Detector:</span> Phase-shifts by −90° at <span className="font-mono">fc</span> and multiplies with <span className="font-mono">r(t)</span>.
-                  <br />• <span className="font-semibold">PLL FM Detector:</span> Loop filter VCO control tracks <span className="font-mono">kf m(t)</span> directly with minimal distortion and extended FM threshold.
-                </p>
+          {/* Theory & Block Diagrams (Moved inside Right Stage) */}
+          {viewTab === 'theory' && (
+            <div className="rounded-lg border border-slate-200 bg-white p-5">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 text-xs text-slate-700 leading-relaxed">
+                <div className="rounded-md border border-slate-200 bg-slate-50 p-4 space-y-2">
+                  <h3 className="font-semibold text-slate-900">1. Direct VCO &amp; Armstrong Indirect FM</h3>
+                  <p className="font-mono text-[11px] bg-white p-2 rounded border border-slate-200">
+                    s_FM(t) = Ac cos[2πfct + 2πkf ∫m(τ)dτ]
+                    <br />
+                    fi(t) = fc + kf m(t),   Δf = kf max|m(t)|,   βf = Δf / fm,   B_FM ≈ 2(Δf + W)
+                  </p>
+                  <p>
+                    Direct FM modulates a voltage-controlled oscillator directly, yielding large{' '}
+                    <span className="font-mono">Δf</span> but risking crystal drift. Armstrong indirect
+                    FM starts with a crystal-stabilized narrowband phase modulator (integrating{' '}
+                    <span className="font-mono">m(t)</span> first) and uses frequency multipliers{' '}
+                    <span className="font-mono">n1·n2</span> plus a heterodyne mixer (which shifts{' '}
+                    <span className="font-mono">fc</span> without altering <span className="font-mono">Δf</span>).
+                  </p>
+                </div>
+                <div className="rounded-md border border-slate-200 bg-slate-50 p-4 space-y-2">
+                  <h3 className="font-semibold text-slate-900">2. Four FM Demodulation Topologies &amp; Threshold</h3>
+                  <p>
+                    • <span className="font-semibold">Slope Detector:</span> Converts frequency swings into AM on one LC skirt; simple but exhibits curved-skirt even harmonic distortion.
+                    <br />• <span className="font-semibold">Balanced Discriminator:</span> Two opposed resonant tanks (<span className="font-mono">fc ± Δ</span>) cancel even harmonics.
+                    <br />• <span className="font-semibold">Quadrature Detector:</span> Phase-shifts by −90° at <span className="font-mono">fc</span> and multiplies with <span className="font-mono">r(t)</span>.
+                    <br />• <span className="font-semibold">PLL FM Detector:</span> Loop filter VCO control tracks <span className="font-mono">kf m(t)</span> directly with minimal distortion and extended FM threshold.
+                  </p>
+                </div>
               </div>
             </div>
           )}
-        </div>
-      </section>
+        </section>
+      </TwoStageSplitGrid>
     </div>
   );
 }

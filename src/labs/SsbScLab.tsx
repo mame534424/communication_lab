@@ -3,7 +3,6 @@ import {
   Activity,
   BookOpen,
   ClipboardCheck,
-  FlaskConical,
   Radio,
   RefreshCw,
   RotateCcw,
@@ -14,6 +13,10 @@ import { ChannelAnalysisPanel } from '../components/ChannelAnalysisPanel';
 import { ChannelControlsCard } from '../components/ChannelControlsCard';
 import { ControlSlider } from '../components/ControlSlider';
 import { CtSignalControls } from '../components/CtSignalControls';
+import {
+  GuidedExperimentsSidebar,
+  type SidebarExperimentItem,
+} from '../components/GuidedExperimentsSidebar';
 import {
   AudioPlaybackComparisonCard,
   AudioSourceControls,
@@ -28,6 +31,7 @@ import {
 } from '../components/PerformanceAnalysisPanel';
 import { PlotlyChart } from '../components/PlotlyChart';
 import { TestReportPanel } from '../components/TestReportPanel';
+import { TwoStageSplitGrid } from '../components/TwoStageSplitGrid';
 import type { PerformanceTableRow } from '../dsp/performance';
 import {
   DEFAULT_CT_MESSAGE_CONFIG,
@@ -108,7 +112,13 @@ export const DEFAULT_SSB_PARAMS: SsbScParams = {
   windowType: 'hann',
 };
 
-type SsbViewTab = 'tx-spectrum' | 'channel-rx' | 'performance' | 'all-plots';
+type SsbViewTab =
+  | 'tx-spectrum'
+  | 'channel-rx'
+  | 'performance'
+  | 'all-plots'
+  | 'tests'
+  | 'theory';
 type SsbSinglePlotKey =
   | 'overlay'
   | 'message'
@@ -158,7 +168,7 @@ export function SsbScLab() {
   const [activeTab, setActiveTab] = useState<SsbViewTab>('tx-spectrum');
   const [selectedPlot, setSelectedPlot] = useState<SsbSinglePlotKey>('overlay');
   const [spectrumDomain, setSpectrumDomain] = useState<'double' | 'single'>('single');
-  const [bottomTab, setBottomTab] = useState<'experiments' | 'tests' | 'theory'>('experiments');
+  const [activeExpId, setActiveExpId] = useState<string | null>(null);
   const [testReport, setTestReport] = useState<LabTestReportRow[]>(() => createNotTestedSsbReport());
 
   // Audio Input State
@@ -1216,12 +1226,22 @@ export function SsbScLab() {
     },
   ];
 
+  const sidebarExperimentItems: SidebarExperimentItem[] = guidedExperiments.map((exp) => ({
+    id: exp.id,
+    title: exp.title,
+    objective: exp.objective,
+    instructions: exp.instructions,
+    expectedObservation: exp.expectedObservation,
+    explanation: exp.explanation,
+    apply: exp.apply,
+  }));
+
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-3">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-slate-200 bg-white px-5 py-4">
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3">
         <div className="max-w-3xl">
-          <h1 className="text-xl font-bold text-slate-900">
+          <h1 className="text-lg font-bold text-slate-900">
             Single Sideband Suppressed Carrier (SSB-SC) Modulation and Demodulation
           </h1>
           <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
@@ -1232,23 +1252,25 @@ export function SsbScLab() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-md bg-slate-100 p-1">
+          <div className="flex flex-wrap items-center gap-1 rounded-md border border-slate-200 bg-slate-100 p-0.5">
             {(
               [
                 { id: 'tx-spectrum', label: 'Transmitter & Sidebands' },
                 { id: 'channel-rx', label: 'Channel & Receiver' },
                 { id: 'performance', label: 'Performance Analysis' },
                 { id: 'all-plots', label: 'Plot Inspector (14)' },
+                { id: 'tests', label: `Test Suite (${testReport.length})` },
+                { id: 'theory', label: 'Theory & Diagrams' },
               ] as { id: SsbViewTab; label: string }[]
             ).map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`rounded px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                className={`rounded px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors ${
                   activeTab === tab.id
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                 }`}
               >
                 {tab.label}
@@ -1259,11 +1281,12 @@ export function SsbScLab() {
           <button
             type="button"
             onClick={() => {
+              setActiveExpId(null);
               setIsSteppingFrames(false);
               setInputSource('math');
               setParams(DEFAULT_SSB_PARAMS);
             }}
-            className="flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+            className="flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             Reset
@@ -1272,9 +1295,9 @@ export function SsbScLab() {
       </div>
 
       {/* Main Split Console */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <TwoStageSplitGrid>
         {/* Left Control Deck */}
-        <aside className="space-y-5 rounded-lg border border-slate-200 bg-white p-5 lg:col-span-4">
+        <aside className="space-y-5 rounded-lg border border-slate-200 bg-white p-4 sm:p-5 lg:col-span-4 lg:h-full lg:overflow-y-auto lab-scroll pb-6">
           {/* A. Message Input Source & Generator */}
           <div className="space-y-3">
             <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -1288,14 +1311,14 @@ export function SsbScLab() {
                   <span className="text-[11px] font-medium text-slate-600">
                     Waveform Mode
                   </span>
-                  <div className="flex items-center gap-1 rounded bg-slate-100 p-0.5">
+                  <div className="flex items-center gap-1 rounded border border-slate-200 bg-slate-100 p-0.5">
                     <button
                       type="button"
                       onClick={() => setMathMode('classic')}
-                      className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                      className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors ${
                         mathMode === 'classic'
-                          ? 'bg-white text-slate-900 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-blue-600 text-white shadow-xs'
+                          : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                       }`}
                     >
                       Preset (4)
@@ -1303,10 +1326,10 @@ export function SsbScLab() {
                     <button
                       type="button"
                       onClick={() => setMathMode('ct')}
-                      className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                      className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors ${
                         mathMode === 'ct'
-                          ? 'bg-white text-blue-700 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-blue-600 text-white shadow-xs'
+                          : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                       }`}
                     >
                       All 11 CT
@@ -1316,7 +1339,7 @@ export function SsbScLab() {
 
                 {mathMode === 'classic' ? (
                   <>
-                    <div className="grid grid-cols-4 gap-1 rounded-md bg-slate-100 p-1">
+                    <div className="grid grid-cols-4 gap-1 rounded-md border border-slate-200 bg-slate-100 p-0.5">
                       {(
                         [
                           { id: 'sinusoid', label: 'Sine' },
@@ -1329,10 +1352,10 @@ export function SsbScLab() {
                           key={w.id}
                           type="button"
                           onClick={() => updateParam('messageWaveform', w.id)}
-                          className={`rounded py-1 text-xs font-medium transition-colors ${
+                          className={`rounded py-1 text-xs font-semibold transition-colors ${
                             params.messageWaveform === w.id
-                              ? 'bg-white text-slate-900 shadow-xs'
-                              : 'text-slate-600 hover:text-slate-900'
+                              ? 'bg-blue-600 text-white shadow-xs'
+                              : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                           }`}
                         >
                           {w.label}
@@ -1509,7 +1532,7 @@ export function SsbScLab() {
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <div className="text-[11px] font-medium text-slate-600 mb-1">Sideband</div>
-                <div className="grid grid-cols-2 gap-1 rounded-md bg-slate-100 p-1">
+                <div className="grid grid-cols-2 gap-1 rounded-md border border-slate-200 bg-slate-100 p-0.5">
                   {(['USB', 'LSB'] as SsbSideband[]).map((sb) => (
                     <button
                       key={sb}
@@ -1517,8 +1540,8 @@ export function SsbScLab() {
                       onClick={() => updateParam('sideband', sb)}
                       className={`rounded py-1 text-xs font-semibold transition-colors ${
                         params.sideband === sb
-                          ? 'bg-white text-blue-700 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-blue-600 text-white shadow-xs'
+                          : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                       }`}
                     >
                       {sb}
@@ -1528,7 +1551,7 @@ export function SsbScLab() {
               </div>
               <div>
                 <div className="text-[11px] font-medium text-slate-600 mb-1">Method</div>
-                <div className="grid grid-cols-2 gap-1 rounded-md bg-slate-100 p-1">
+                <div className="grid grid-cols-2 gap-1 rounded-md border border-slate-200 bg-slate-100 p-0.5">
                   {(
                     [
                       { id: 'filtering', label: 'Filter' },
@@ -1541,8 +1564,8 @@ export function SsbScLab() {
                       onClick={() => updateParam('method', m.id)}
                       className={`rounded py-1 text-xs font-semibold transition-colors ${
                         params.method === m.id
-                          ? 'bg-white text-blue-700 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-blue-600 text-white shadow-xs'
+                          : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                       }`}
                     >
                       {m.label}
@@ -1810,10 +1833,20 @@ export function SsbScLab() {
               onChange={(v) => updateParam('lpfCutoffHz', v)}
             />
           </div>
+
+          <GuidedExperimentsSidebar
+            experiments={sidebarExperimentItems}
+            activeId={activeExpId}
+            onSelect={(exp) => {
+              setActiveExpId(exp.id);
+              exp.apply();
+            }}
+            accent="blue"
+          />
         </aside>
 
         {/* Right Interactive Visualization & Telemetry Stage */}
-        <div className="space-y-5 lg:col-span-8">
+        <section className="min-w-0 space-y-5 lg:col-span-8 lg:h-full lg:overflow-y-auto lab-scroll lg:pr-1 pb-6">
           {/* Telemetry Grid */}
           <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-4">
             <div className="rounded-md bg-slate-50 p-2.5">
@@ -1948,14 +1981,14 @@ export function SsbScLab() {
                     ? `Passes ${params.sideband} [${metrics.effectiveBpfLowHz.toFixed(0)}–${metrics.effectiveBpfHighHz.toFixed(0)} Hz] and suppresses the opposite sideband by ${metrics.sidebandSuppressionDb.toFixed(1)} dB.`
                     : `Cancels the unwanted sideband using m̂_H(t) = H{m(t)}; quadrature error ${params.phaseShiftErrorDeg}° yields ${metrics.sidebandSuppressionDb.toFixed(1)} dB suppression.`}
                 </span>
-                <div className="flex items-center gap-1 rounded-md bg-slate-100 p-0.5">
+                <div className="flex items-center gap-1 rounded-md border border-slate-200 bg-slate-100 p-0.5">
                   <button
                     type="button"
                     onClick={() => setSpectrumDomain('single')}
-                    className={`rounded px-2.5 py-1 text-xs font-medium ${
+                    className={`rounded px-2.5 py-1 text-xs font-semibold transition-colors ${
                       spectrumDomain === 'single'
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600'
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                     }`}
                   >
                     Single-Sided f ≥ 0
@@ -1963,10 +1996,10 @@ export function SsbScLab() {
                   <button
                     type="button"
                     onClick={() => setSpectrumDomain('double')}
-                    className={`rounded px-2.5 py-1 text-xs font-medium ${
+                    className={`rounded px-2.5 py-1 text-xs font-semibold transition-colors ${
                       spectrumDomain === 'double'
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600'
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                     }`}
                   >
                     Double-Sided ±f
@@ -2258,106 +2291,28 @@ export function SsbScLab() {
               <PlotlyChart data={singlePlotConfig.data} layout={singlePlotConfig.layout} height={390} />
             </div>
           )}
-        </div>
-      </div>
-
-      {/* Bottom Theory, Experiments & Test Suite Section */}
-      <section className="rounded-lg border border-slate-200 bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 px-5 py-3">
-          <h2 className="text-sm font-semibold text-slate-900">
-            SSB-SC Guided Experiments, Verification Suite &amp; Theory
-          </h2>
-          <div className="flex items-center gap-1 rounded-md bg-slate-100 p-1">
-            <button
-              type="button"
-              onClick={() => setBottomTab('experiments')}
-              className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
-                bottomTab === 'experiments'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <FlaskConical className="h-3.5 w-3.5" />
-              Guided Experiments (5)
-            </button>
-            <button
-              type="button"
-              onClick={() => setBottomTab('tests')}
-              className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
-                bottomTab === 'tests'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <ClipboardCheck className="h-3.5 w-3.5" />
-              Test Suite ({testReport.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setBottomTab('theory')}
-              className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
-                bottomTab === 'theory'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <BookOpen className="h-3.5 w-3.5" />
-              Theory &amp; Block Diagrams
-            </button>
-          </div>
-        </div>
-
-        <div className="p-5">
-          {bottomTab === 'experiments' && (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {guidedExperiments.map((exp) => (
-                <div
-                  key={exp.id}
-                  className="flex flex-col justify-between rounded-md border border-slate-200 bg-slate-50/70 p-4"
-                >
-                  <div className="space-y-2 text-xs leading-relaxed">
-                    <h3 className="text-sm font-semibold text-slate-900">{exp.title}</h3>
-                    <p className="text-slate-700">
-                      <span className="font-semibold text-slate-900">Objective: </span>
-                      {exp.objective}
-                    </p>
-                    <p className="text-slate-600">
-                      <span className="font-semibold text-slate-900">Instructions: </span>
-                      {exp.instructions}
-                    </p>
-                    <p className="text-slate-700">
-                      <span className="font-semibold text-slate-900">Expected Observation: </span>
-                      {exp.expectedObservation}
-                    </p>
-                    <p className="text-slate-600">
-                      <span className="font-semibold text-slate-900">Explanation: </span>
-                      {exp.explanation}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={exp.apply}
-                    className="mt-4 w-full rounded-md border border-blue-600 bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50 transition-colors whitespace-nowrap"
-                  >
-                    Load Experiment
-                  </button>
-                </div>
-              ))}
+          {/* Tab 5: Test Suite */}
+          {activeTab === 'tests' && (
+            <div className="rounded-lg border border-slate-200 bg-white p-5">
+              <TestReportPanel
+                title={`SSB-SC Verification Suite (${testReport.length} Test Cases)`}
+                subtitle="Executed directly against simulateSsbSc(), simulateSsbScAudioPlayback(), and simulateSsbScVideoFrame() across CT signals, filtering & phase-shift generation, Hilbert transform, sideband suppression, transforms, audio playback, and video reconstruction."
+                rows={testReport}
+                onExecute={() => setTestReport(runSsbScTestSuite())}
+                onReset={() => setTestReport(createNotTestedSsbReport())}
+              />
             </div>
           )}
 
-          {bottomTab === 'tests' && (
-            <TestReportPanel
-              title={`SSB-SC Verification Suite (${testReport.length} Test Cases)`}
-              subtitle="Executed directly against simulateSsbSc(), simulateSsbScAudioPlayback(), and simulateSsbScVideoFrame() across CT signals, filtering & phase-shift generation, Hilbert transform, sideband suppression, transforms, audio playback, and video reconstruction."
-              rows={testReport}
-              onExecute={() => setTestReport(runSsbScTestSuite())}
-              onReset={() => setTestReport(createNotTestedSsbReport())}
-            />
-          )}
-
-          {bottomTab === 'theory' && (
-            <div className="space-y-6">
+          {/* Tab 6: Theory & Block Diagrams */}
+          {activeTab === 'theory' && (
+            <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-6">
+              <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+                <BookOpen className="h-4 w-4 text-blue-600" />
+                <h2 className="text-sm font-semibold text-slate-900">
+                  SSB-SC Mathematical Theory &amp; Block Diagrams
+                </h2>
+              </div>
               {/* Block Diagrams */}
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                 {/* 1. Filtering Method */}
@@ -2535,8 +2490,8 @@ export function SsbScLab() {
               </div>
             </div>
           )}
-        </div>
-      </section>
+        </section>
+      </TwoStageSplitGrid>
     </div>
   );
 }

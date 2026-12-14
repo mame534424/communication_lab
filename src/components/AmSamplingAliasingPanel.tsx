@@ -781,27 +781,31 @@ export function AmSamplingAliasingPanel({
             <div className="text-xs font-semibold text-slate-800">
               DAC Reconstruction &amp; Pre-Filter
             </div>
-            <div className="grid grid-cols-3 gap-1 rounded bg-slate-200/70 p-0.5">
+            <div className="grid grid-cols-3 gap-1 rounded border border-slate-200 bg-slate-200/70 p-0.5">
               {(
                 [
                   { id: 'sinc', label: 'Sinc LPF' },
                   { id: 'linear', label: 'Linear' },
                   { id: 'zoh', label: 'ZOH' },
                 ] as const
-              ).map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setReconstructionMethod(m.id)}
-                  className={`rounded px-2 py-1 text-[11px] font-medium transition-colors ${
-                    reconstructionMethod === m.id
-                      ? 'bg-white text-blue-700 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
+              ).map((m) => {
+                const isSelected = reconstructionMethod === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => setReconstructionMethod(m.id)}
+                    className={`rounded px-2 py-1 text-[11px] font-semibold transition-all ${
+                      isSelected
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                );
+              })}
             </div>
             <label className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-slate-700 cursor-pointer">
               <span>Pre-Sampling Anti-Aliasing LPF (0.46·fs)</span>
@@ -828,10 +832,10 @@ export function AmSamplingAliasingPanel({
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           {/* Experiment 1: Proper Sampling */}
           <div
-            className={`rounded-md border p-3 text-xs space-y-2 ${
+            className={`rounded-md border p-3 text-xs space-y-2 transition-all ${
               activeExperiment === 'exp1'
-                ? 'border-emerald-500 bg-emerald-50/50'
-                : 'border-slate-200 bg-slate-50/60'
+                ? 'border-emerald-600 bg-emerald-50/80 ring-2 ring-emerald-600/20 shadow-xs'
+                : 'border-slate-200 bg-slate-50/60 hover:border-slate-300'
             }`}
           >
             <div className="flex items-center justify-between gap-2">
@@ -840,6 +844,7 @@ export function AmSamplingAliasingPanel({
               </span>
               <button
                 type="button"
+                aria-pressed={activeExperiment === 'exp1'}
                 onClick={() =>
                   applyExperiment('exp1', {
                     fm: 40,
@@ -849,9 +854,13 @@ export function AmSamplingAliasingPanel({
                     mu: 0.6,
                   })
                 }
-                className="rounded bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800"
+                className={`rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  activeExperiment === 'exp1'
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-slate-900 text-white hover:bg-slate-800'
+                }`}
               >
-                Apply
+                {activeExperiment === 'exp1' ? 'Active ✓' : 'Apply'}
               </button>
             </div>
             <p className="text-slate-600">
@@ -863,10 +872,10 @@ export function AmSamplingAliasingPanel({
 
           {/* Experiment 2: Undersampling */}
           <div
-            className={`rounded-md border p-3 text-xs space-y-2 ${
+            className={`rounded-md border p-3 text-xs space-y-2 transition-all ${
               activeExperiment === 'exp2'
-                ? 'border-rose-500 bg-rose-50/50'
-                : 'border-slate-200 bg-slate-50/60'
+                ? 'border-rose-600 bg-rose-50/80 ring-2 ring-rose-600/20 shadow-xs'
+                : 'border-slate-200 bg-slate-50/60 hover:border-slate-300'
             }`}
           >
             <div className="flex items-center justify-between gap-2">
@@ -875,6 +884,7 @@ export function AmSamplingAliasingPanel({
               </span>
               <button
                 type="button"
+                aria-pressed={activeExperiment === 'exp2'}
                 onClick={() =>
                   applyExperiment('exp2', {
                     fm: 40,
@@ -884,9 +894,13 @@ export function AmSamplingAliasingPanel({
                     mu: 0.6,
                   })
                 }
-                className="rounded bg-rose-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-800"
+                className={`rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  activeExperiment === 'exp2'
+                    ? 'bg-rose-600 text-white'
+                    : 'bg-rose-700 text-white hover:bg-rose-800'
+                }`}
               >
-                Apply
+                {activeExperiment === 'exp2' ? 'Active ✓' : 'Apply'}
               </button>
             </div>
             <p className="text-slate-600">
@@ -898,10 +912,10 @@ export function AmSamplingAliasingPanel({
 
           {/* Experiment 3: Increasing Message Frequency */}
           <div
-            className={`rounded-md border p-3 text-xs space-y-2 ${
+            className={`rounded-md border p-3 text-xs space-y-2 transition-all ${
               activeExperiment === 'exp3'
-                ? 'border-blue-500 bg-blue-50/50'
-                : 'border-slate-200 bg-slate-50/60'
+                ? 'border-blue-600 bg-blue-50/80 ring-2 ring-blue-600/20 shadow-xs'
+                : 'border-slate-200 bg-slate-50/60 hover:border-slate-300'
             }`}
           >
             <div className="flex items-center justify-between gap-2">
@@ -910,6 +924,7 @@ export function AmSamplingAliasingPanel({
               </span>
               <button
                 type="button"
+                aria-pressed={activeExperiment === 'exp3'}
                 onClick={() =>
                   applyExperiment('exp3', {
                     fm: 150,
@@ -919,9 +934,13 @@ export function AmSamplingAliasingPanel({
                     mu: 0.6,
                   })
                 }
-                className="rounded bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800"
+                className={`rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  activeExperiment === 'exp3'
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-slate-900 text-white hover:bg-slate-800'
+                }`}
               >
-                Apply
+                {activeExperiment === 'exp3' ? 'Active ✓' : 'Apply'}
               </button>
             </div>
             <p className="text-slate-600">
@@ -961,10 +980,10 @@ export function AmSamplingAliasingPanel({
 
           {/* Experiment 4: Increasing Carrier Frequency */}
           <div
-            className={`rounded-md border p-3 text-xs space-y-2 ${
+            className={`rounded-md border p-3 text-xs space-y-2 transition-all ${
               activeExperiment === 'exp4'
-                ? 'border-blue-500 bg-blue-50/50'
-                : 'border-slate-200 bg-slate-50/60'
+                ? 'border-blue-600 bg-blue-50/80 ring-2 ring-blue-600/20 shadow-xs'
+                : 'border-slate-200 bg-slate-50/60 hover:border-slate-300'
             }`}
           >
             <div className="flex items-center justify-between gap-2">
@@ -973,6 +992,7 @@ export function AmSamplingAliasingPanel({
               </span>
               <button
                 type="button"
+                aria-pressed={activeExperiment === 'exp4'}
                 onClick={() =>
                   applyExperiment('exp4', {
                     fm: 40,
@@ -982,9 +1002,13 @@ export function AmSamplingAliasingPanel({
                     mu: 0.6,
                   })
                 }
-                className="rounded bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800"
+                className={`rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  activeExperiment === 'exp4'
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-slate-900 text-white hover:bg-slate-800'
+                }`}
               >
-                Apply
+                {activeExperiment === 'exp4' ? 'Active ✓' : 'Apply'}
               </button>
             </div>
             <p className="text-slate-600">
@@ -1024,10 +1048,10 @@ export function AmSamplingAliasingPanel({
 
           {/* Experiment 5: Critical Sampling */}
           <div
-            className={`rounded-md border p-3 text-xs space-y-2 md:col-span-2 xl:col-span-2 ${
+            className={`rounded-md border p-3 text-xs space-y-2 md:col-span-2 xl:col-span-2 transition-all ${
               activeExperiment === 'exp5'
-                ? 'border-amber-500 bg-amber-50/60'
-                : 'border-slate-200 bg-slate-50/60'
+                ? 'border-amber-600 bg-amber-50/80 ring-2 ring-amber-500/25 shadow-xs'
+                : 'border-slate-200 bg-slate-50/60 hover:border-slate-300'
             }`}
           >
             <div className="flex items-center justify-between gap-2">
@@ -1036,6 +1060,7 @@ export function AmSamplingAliasingPanel({
               </span>
               <button
                 type="button"
+                aria-pressed={activeExperiment === 'exp5'}
                 onClick={() =>
                   applyExperiment('exp5', {
                     fm: 40,
@@ -1045,9 +1070,13 @@ export function AmSamplingAliasingPanel({
                     mu: 0.6,
                   })
                 }
-                className="rounded bg-amber-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-800"
+                className={`rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  activeExperiment === 'exp5'
+                    ? 'bg-amber-600 text-white'
+                    : 'bg-amber-700 text-white hover:bg-amber-800'
+                }`}
               >
-                Apply (fs = 880 Hz)
+                {activeExperiment === 'exp5' ? 'Active (fs = 880 Hz) ✓' : 'Apply (fs = 880 Hz)'}
               </button>
             </div>
             <p className="text-slate-600">
@@ -1150,34 +1179,37 @@ export function AmSamplingAliasingPanel({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                aria-pressed={showFullNyquistSpan}
                 onClick={() => setShowFullNyquistSpan((v) => !v)}
-                className={`rounded border px-2.5 py-1 text-xs font-medium ${
+                className={`rounded border px-2.5 py-1 text-xs font-semibold transition-all ${
                   showFullNyquistSpan
-                    ? 'border-blue-600 bg-blue-50 text-blue-700'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
                 }`}
               >
                 {showFullNyquistSpan ? 'Focus AM Band' : 'Show Full fs/2 Span'}
               </button>
-              <div className="flex items-center gap-1 rounded-md bg-slate-100 p-0.5">
+              <div className="flex items-center gap-1 rounded-md border border-slate-200 bg-slate-100 p-0.5">
                 <button
                   type="button"
+                  aria-pressed={spectrumScale === 'linear'}
                   onClick={() => setSpectrumScale('linear')}
-                  className={`rounded px-2.5 py-1 text-xs font-medium ${
+                  className={`rounded px-2.5 py-1 text-xs font-semibold transition-all ${
                     spectrumScale === 'linear'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
                   }`}
                 >
                   Linear (V)
                 </button>
                 <button
                   type="button"
+                  aria-pressed={spectrumScale === 'db'}
                   onClick={() => setSpectrumScale('db')}
-                  className={`rounded px-2.5 py-1 text-xs font-medium ${
+                  className={`rounded px-2.5 py-1 text-xs font-semibold transition-all ${
                     spectrumScale === 'db'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
                   }`}
                 >
                   Log (dBV)

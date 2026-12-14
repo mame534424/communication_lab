@@ -45,29 +45,32 @@ export function InputSourceSelector({ value, onChange, compact = false }: InputS
       role="tablist"
       aria-label="Message Input Source"
     >
-      {options.map(({ id, label, Icon }) => (
-        <button
-          key={id}
-          type="button"
-          role="tab"
-          aria-selected={value === id}
-          onClick={() => onChange(id)}
-          className={`flex items-center justify-center gap-1.5 rounded px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-            compact
-              ? id === 'math'
-                ? 'flex-[1_1_175px]'
-                : 'flex-[1_1_110px]'
-              : ''
-          } ${
-            value === id
-              ? 'bg-white text-blue-700 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <Icon className="h-3.5 w-3.5 shrink-0" />
-          <span>{label}</span>
-        </button>
-      ))}
+      {options.map(({ id, label, Icon }) => {
+        const isSelected = value === id;
+        return (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={isSelected}
+            onClick={() => onChange(id)}
+            className={`flex items-center justify-center gap-1.5 rounded border px-2.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap ${
+              compact
+                ? id === 'math'
+                  ? 'flex-[1_1_175px]'
+                  : 'flex-[1_1_110px]'
+                : ''
+            } ${
+              isSelected
+                ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                : 'border-transparent bg-transparent text-slate-600 hover:bg-white/80 hover:text-slate-900'
+            }`}
+          >
+            <Icon className="h-3.5 w-3.5 shrink-0" />
+            <span>{label}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -192,22 +195,26 @@ export function AudioSourceControls({
             </label>
           )}
         </div>
-        <div className="grid grid-cols-3 gap-1 rounded-md bg-slate-100 p-1">
-          {(['mono', 'left', 'right'] as AudioChannelChoice[]).map((ch) => (
-            <button
-              key={ch}
-              type="button"
-              disabled={ch === 'right' && audioData.channels < 2}
-              onClick={() => onChannelChange(ch)}
-              className={`rounded px-2 py-1 text-xs font-semibold capitalize disabled:opacity-40 ${
-                audioChannel === ch
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {ch}
-            </button>
-          ))}
+        <div className="grid grid-cols-3 gap-1 rounded-md border border-slate-200 bg-slate-100 p-1">
+          {(['mono', 'left', 'right'] as AudioChannelChoice[]).map((ch) => {
+            const isSelected = audioChannel === ch;
+            return (
+              <button
+                key={ch}
+                type="button"
+                aria-pressed={isSelected}
+                disabled={ch === 'right' && audioData.channels < 2}
+                onClick={() => onChannelChange(ch)}
+                className={`rounded border px-2 py-1 text-xs font-semibold capitalize transition-all disabled:opacity-40 ${
+                  isSelected
+                    ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                    : 'border-transparent text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                }`}
+              >
+                {ch}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -415,27 +422,31 @@ export function VideoSourceControls({
 
       <div>
         <div className="mb-1 text-[11px] font-medium text-slate-600">Signal Extraction Mode</div>
-        <div className="grid grid-cols-3 gap-1 rounded-md bg-slate-100 p-1">
+        <div className="grid grid-cols-3 gap-1 rounded-md border border-slate-200 bg-slate-100 p-1">
           {(
             [
               { id: 'horizontal', label: 'Row Scan' },
               { id: 'vertical', label: 'Col Scan' },
               { id: 'temporal-roi', label: 'Temporal ROI' },
             ] as { id: VideoExtractionMode; label: string }[]
-          ).map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              onClick={() => onExtractionModeChange(m.id)}
-              className={`rounded px-1.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                extractionMode === m.id
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {m.label}
-            </button>
-          ))}
+          ).map((m) => {
+            const isSelected = extractionMode === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => onExtractionModeChange(m.id)}
+                className={`rounded border px-1.5 py-1 text-[11px] font-semibold transition-all whitespace-nowrap ${
+                  isSelected
+                    ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                    : 'border-transparent text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                }`}
+              >
+                {m.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -491,7 +502,7 @@ export function VideoSourceControls({
 
       <div>
         <div className="mb-1 text-[11px] font-medium text-slate-600">Component Signal</div>
-        <div className="grid grid-cols-5 gap-1 rounded-md bg-slate-100 p-1">
+        <div className="grid grid-cols-5 gap-1 rounded-md border border-slate-200 bg-slate-100 p-1">
           {(
             [
               ['luminance', 'Y'],
@@ -500,20 +511,24 @@ export function VideoSourceControls({
               ['blue', 'B'],
               ['rgb', 'RGB'],
             ] as const
-          ).map(([comp, label]) => (
-            <button
-              key={comp}
-              type="button"
-              onClick={() => onVideoComponentChange(comp)}
-              className={`rounded px-1.5 py-1 text-[11px] font-semibold ${
-                videoComponent === comp
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+          ).map(([comp, label]) => {
+            const isSelected = videoComponent === comp;
+            return (
+              <button
+                key={comp}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => onVideoComponentChange(comp)}
+                className={`rounded border px-1.5 py-1 text-[11px] font-semibold transition-all ${
+                  isSelected
+                    ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                    : 'border-transparent text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
         </div>
       </div>
 

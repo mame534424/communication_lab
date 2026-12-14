@@ -68,27 +68,31 @@ export function CtSignalControls({
         </span>
       </div>
 
-      <div className="grid grid-cols-3 gap-1 rounded-md bg-slate-100 p-1">
-        {ALL_CT_WAVEFORMS.map((wf) => (
-          <button
-            key={wf.id}
-            type="button"
-            onClick={() => onChange({ ...config, signalType: wf.id })}
-            className={`rounded px-1.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
-              config.signalType === wf.id
-                ? 'bg-white text-blue-700 font-semibold shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {wf.label}
-          </button>
-        ))}
+      <div className="grid grid-cols-3 gap-1 rounded-md border border-slate-200 bg-slate-100 p-1">
+        {ALL_CT_WAVEFORMS.map((wf) => {
+          const isSelected = config.signalType === wf.id;
+          return (
+            <button
+              key={wf.id}
+              type="button"
+              aria-pressed={isSelected}
+              onClick={() => onChange({ ...config, signalType: wf.id })}
+              className={`rounded border px-1.5 py-1 text-[11px] font-medium transition-all whitespace-nowrap ${
+                isSelected
+                  ? 'border-blue-600 bg-blue-600 text-white font-semibold shadow-xs'
+                  : 'border-transparent text-slate-600 hover:bg-white/80 hover:text-slate-900'
+              }`}
+            >
+              {wf.label}
+            </button>
+          );
+        })}
       </div>
 
       {t === 'expression' && (
-        <div className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-2.5">
+        <div className="space-y-2 rounded-md border border-blue-200 bg-blue-50/40 p-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-slate-700">
+            <span className="text-[11px] font-semibold text-blue-950">
               Custom Expression x(t)
             </span>
             <span className="font-mono text-[10px] text-slate-500">
@@ -103,16 +107,24 @@ export function CtSignalControls({
             className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
           />
           <div className="flex flex-wrap gap-1">
-            {EXPRESSION_PRESETS.map((p) => (
-              <button
-                key={p.label}
-                type="button"
-                onClick={() => onChange({ ...config, expressionText: p.expr })}
-                className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-700 hover:border-blue-400 hover:text-blue-700"
-              >
-                {p.label}
-              </button>
-            ))}
+            {EXPRESSION_PRESETS.map((p) => {
+              const isSelected = config.expressionText === p.expr;
+              return (
+                <button
+                  key={p.label}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => onChange({ ...config, expressionText: p.expr })}
+                  className={`rounded border px-2 py-0.5 text-[10px] font-semibold transition-all ${
+                    isSelected
+                      ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                      : 'border-slate-300 bg-white text-slate-700 hover:border-blue-400 hover:text-blue-700'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
           </div>
           {exprValidation?.error && (
             <div className="rounded border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] text-rose-700">

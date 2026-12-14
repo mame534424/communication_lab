@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
-  FlaskConical,
   HelpCircle,
   Play,
   RotateCcw,
@@ -17,6 +16,10 @@ import type { Data, Layout } from 'plotly.js';
 import { ControlSlider } from '../components/ControlSlider';
 import { FourierSeriesPanel } from '../components/FourierSeriesPanel';
 import {
+  GuidedExperimentsSidebar,
+  type SidebarExperimentItem,
+} from '../components/GuidedExperimentsSidebar';
+import {
   AudioSourceControls,
   InputSourceSelector,
   VideoSourceControls,
@@ -25,6 +28,7 @@ import {
 } from '../components/MediaInputPanel';
 import { MediaTransformStudio } from '../components/MediaTransformStudio';
 import { PlotlyChart } from '../components/PlotlyChart';
+import { TwoStageSplitGrid } from '../components/TwoStageSplitGrid';
 import {
   computeContinuousFourierTransform,
   computeContinuousHilbert,
@@ -67,7 +71,13 @@ import { createWavBlobFromMono, createWavBlobFromStereo } from '../dsp/webAudio'
 
 type CTInputSource = LabInputSource;
 
-type Lab1Section = 'signal-spectrum' | 'fourier' | 'hilbert';
+type Lab1Section =
+  | 'signal-spectrum'
+  | 'fourier'
+  | 'hilbert'
+  | 'tests'
+  | 'theory'
+  | 'guide';
 
 const SIGNAL_TRANSFORM_TEST_IDS = new Set([
   'CT-01',
@@ -180,9 +190,7 @@ export function SignalGeneratorLab() {
   const [hilbertSubTab, setHilbertSubTab] = useState<'pair-analytic' | 'instantaneous'>(
     'pair-analytic'
   );
-  const [eduTab, setEduTab] = useState<'experiments' | 'tests' | 'theory' | 'guide'>(
-    'experiments'
-  );
+  const [activeExpId, setActiveExpId] = useState<string | null>(null);
   const [generationNonce, setGenerationNonce] = useState(0);
   const [testReport, setTestReport] = useState<CTTestReportRow[]>(() =>
     createNotTestedCTReport().filter((r) => SIGNAL_TRANSFORM_TEST_IDS.has(r.id))
@@ -1199,9 +1207,31 @@ export function SignalGeneratorLab() {
     </div>
   );
 
+  const sidebarExperimentItems: SidebarExperimentItem[] = guidedExperiments.map((exp) => ({
+    id: exp.id,
+    title: exp.title,
+    objective: exp.objective,
+    instructions: exp.instructions,
+    expectedObservation: exp.expectedObservation,
+    explanation: exp.explanation,
+    apply: exp.apply,
+  }));
+
+  const renderGuidedExperiments = () => (
+    <GuidedExperimentsSidebar
+      experiments={sidebarExperimentItems}
+      activeId={activeExpId}
+      onSelect={(exp) => {
+        setActiveExpId(exp.id);
+        exp.apply();
+      }}
+      accent="blue"
+    />
+  );
+
   // Reusable Signal Input Source Controls (strictly signal generation only, no TX/Channel/RX)
   const renderSignalSourcePanel = () => (
-    <aside className="space-y-5 rounded-lg border border-slate-200 bg-white p-5 lg:col-span-4">
+    <aside className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5 space-y-5 lg:col-span-4 lg:h-full lg:overflow-y-auto lab-scroll pb-6">
       <div className="space-y-2">
         <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
           Signal Input Source
@@ -1260,16 +1290,24 @@ export function SignalGeneratorLab() {
                   { label: 'AM Envelope', expr: 'A * (1 + 0.6 * cos(2 * pi * 1.5 * t)) * cos(2 * pi * f * t)' },
                   { label: 'Damped Sine', expr: 'A * exp(-2.5 * abs(t)) * sin(2 * pi * f * t)' },
                   { label: 'Sinc Pulse', expr: 'A * sinc(4 * t)' },
-                ].map((preset) => (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => updateParam('expressionText', preset.expr)}
-                    className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-slate-50"
-                  >
-                    {preset.label}
-                  </button>
-                ))}
+                ].map((preset) => {
+                  const isActivePreset =
+                    (params.expressionText ?? '').trim() === preset.expr;
+                  return (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => updateParam('expressionText', preset.expr)}
+                      className={`rounded border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                        isActivePreset
+                          ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                          : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -1558,6 +1596,8 @@ export function SignalGeneratorLab() {
           />
         </div>
       )}
+
+      {renderGuidedExperiments()}
     </aside>
   );
 
@@ -1655,13 +1695,305 @@ export function SignalGeneratorLab() {
     </>
   );
 
+  const renderSignalSpectrumMain = () => (
+    <>
+      {renderMediaPreviewBanner()}
+
+      {/* Readout Summary */}
+      <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-4 lg:grid-cols-7">
+        <div className="rounded bg-slate-50 p-2.5">
+          <div className="text-[11px] text-slate-500">Signal Duration</div>
+          <div className="mt-0.5 font-mono text-sm font-semibold text-slate-900 tabular-nums">
+            {signalDurationDisplay.toFixed(3)} s
+          </div>
+        </div>
+        <div className="rounded bg-slate-50 p-2.5">
+          <div className="text-[11px] text-slate-500">Sampling (fs)</div>
+          <div className="mt-0.5 font-mono text-sm font-semibold text-slate-900 tabular-nums">
+            {activeSamplingRateHz.toFixed(0)} Hz
+          </div>
+        </div>
+        <div className="rounded bg-slate-50 p-2.5">
+          <div className="text-[11px] text-slate-500">Resolution (Δf)</div>
+          <div className="mt-0.5 font-mono text-sm font-semibold text-slate-900 tabular-nums">
+            {freqResDisplayHz.toFixed(2)} Hz
+          </div>
+        </div>
+        <div className="rounded bg-slate-50 p-2.5">
+          <div className="text-[11px] text-slate-500">99% Bandwidth</div>
+          <div className="mt-0.5 font-mono text-sm font-semibold text-slate-900 tabular-nums">
+            {(fourierData.bandwidthHz ?? activeMaxFreq).toFixed(2)} Hz
+          </div>
+        </div>
+        <div className="rounded bg-slate-50 p-2.5">
+          <div className="text-[11px] text-slate-500">Peak Max / Min</div>
+          <div className="mt-0.5 font-mono text-xs font-semibold text-slate-900 tabular-nums">
+            {signalData.peakMax.toFixed(2)} / {signalData.peakMin.toFixed(2)} V
+          </div>
+        </div>
+        <div className="rounded bg-slate-50 p-2.5">
+          <div className="text-[11px] text-slate-500">Mean Value</div>
+          <div className="mt-0.5 font-mono text-sm font-semibold text-slate-900 tabular-nums">
+            {signalData.meanValue.toFixed(3)} V
+          </div>
+        </div>
+        <div className="rounded bg-slate-50 p-2.5">
+          <div className="text-[11px] text-slate-500">Energy ∫x²dt</div>
+          <div className="mt-0.5 font-mono text-sm font-semibold text-slate-900 tabular-nums">
+            {signalData.energyEstimate.toFixed(3)} V²·s
+          </div>
+        </div>
+      </div>
+
+      <PlotlyChart data={timeTraces} layout={timeLayout} height={300} />
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <PlotlyChart data={fourierMagTraces} layout={fourierMagLayout} height={270} />
+        <PlotlyChart data={fourierPhaseTraces} layout={fourierPhaseLayout} height={270} />
+      </div>
+
+      {/* Dominant Frequency Components */}
+      <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-slate-900">
+            Dominant Frequency Components
+          </h2>
+          <span className="font-mono text-xs text-slate-500">
+            Window Duration: {signalDurationDisplay.toFixed(2)} s · Span: ±{activeMaxFreq}
+          </span>
+        </div>
+        {fourierData.dominantFrequencies.length > 0 ? (
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            {fourierData.dominantFrequencies.map((pk, idx) => (
+              <div
+                key={`${pk.frequencyHz}-${idx}`}
+                className="rounded border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs tabular-nums"
+              >
+                <div className="text-[11px] text-slate-500">Component {idx + 1}</div>
+                <div className="font-semibold text-purple-800">
+                  {pk.frequencyHz.toFixed(2)} Hz · |X|={pk.magnitude.toFixed(3)}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-slate-600">
+            Broadband / DC-centered spectrum with continuous energy distribution.
+          </p>
+        )}
+      </div>
+    </>
+  );
+
+  const renderTestsMain = () => (
+    <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-slate-200 bg-slate-50 px-4 py-3">
+        <div className="space-y-0.5">
+          <div className="text-xs font-semibold text-slate-900">
+            Signal &amp; Transform Verification Test Report ({testSummary.total} Test Cases)
+          </div>
+          <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600 font-mono tabular-nums">
+            <span className="text-emerald-700 font-semibold">
+              PASS: {testSummary.passed}
+            </span>
+            <span className="text-rose-700 font-semibold">
+              FAIL: {testSummary.failed}
+            </span>
+            <span className="text-slate-600 font-semibold">
+              NOT TESTED: {testSummary.notTested}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={executeTestSuite}
+            className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 transition-colors whitespace-nowrap"
+          >
+            <Play className="h-3.5 w-3.5" />
+            Execute All {testSummary.total} Tests
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setTestReport(
+                createNotTestedCTReport().filter((r) =>
+                  SIGNAL_TRANSFORM_TEST_IDS.has(r.id)
+                )
+              )
+            }
+            className="flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Clear (NOT TESTED)
+          </button>
+        </div>
+      </div>
+
+      <div className="overflow-x-auto rounded-md border border-slate-200">
+        <table className="w-full text-left text-xs">
+          <thead className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
+            <tr>
+              <th className="px-3 py-2.5 font-semibold whitespace-nowrap">ID</th>
+              <th className="px-3 py-2.5 font-semibold">Test Case Name</th>
+              <th className="px-3 py-2.5 font-semibold whitespace-nowrap">Category</th>
+              <th className="px-3 py-2.5 font-semibold">Input Parameters</th>
+              <th className="px-3 py-2.5 font-semibold">Theoretical Result</th>
+              <th className="px-3 py-2.5 font-semibold">Measured Result</th>
+              <th className="px-3 py-2.5 font-semibold">Error / Deviation</th>
+              <th className="px-3 py-2.5 font-semibold">Acceptance Criteria</th>
+              <th className="px-3 py-2.5 font-semibold text-right whitespace-nowrap">
+                Status
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-200 bg-white">
+            {testReport.map((row) => (
+              <tr key={row.id} className="hover:bg-slate-50/70 align-top">
+                <td className="px-3 py-2.5 font-mono font-semibold text-slate-900 whitespace-nowrap">
+                  {row.id}
+                </td>
+                <td className="px-3 py-2.5 font-medium text-slate-900 min-w-[160px]">
+                  {row.name}
+                </td>
+                <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">
+                  {row.category}
+                </td>
+                <td className="px-3 py-2.5 font-mono text-[11px] text-slate-700 min-w-[180px]">
+                  {row.inputParams}
+                </td>
+                <td className="px-3 py-2.5 font-mono text-[11px] text-slate-700 min-w-[180px]">
+                  {row.theoretical}
+                </td>
+                <td className="px-3 py-2.5 font-mono text-[11px] text-slate-900 min-w-[190px]">
+                  {row.measured}
+                </td>
+                <td className="px-3 py-2.5 font-mono text-[11px] text-slate-600 min-w-[150px]">
+                  {row.errorDesc}
+                </td>
+                <td className="px-3 py-2.5 font-mono text-[11px] text-slate-600 min-w-[170px]">
+                  {row.acceptanceCriteria}
+                </td>
+                <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                  {row.status === 'PASS' ? (
+                    <span className="inline-flex items-center gap-1 font-mono font-semibold text-emerald-700">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      PASS
+                    </span>
+                  ) : row.status === 'FAIL' ? (
+                    <span className="inline-flex items-center gap-1 font-mono font-semibold text-rose-700">
+                      <XCircle className="h-3.5 w-3.5" />
+                      FAIL
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 font-mono font-semibold text-slate-500">
+                      <Clock className="h-3.5 w-3.5" />
+                      NOT TESTED
+                    </span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+
+  const renderTheoryMain = () => (
+    <div className="rounded-lg border border-slate-200 bg-white p-5">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="space-y-3">
+          <div className="rounded-md border border-slate-200 bg-slate-50 p-4">
+            <div className="text-xs font-semibold text-slate-500">
+              Continuous-Time Fourier Transform (CTFT) &amp; Fourier Series
+            </div>
+            <div className="mt-1 font-mono text-xs font-semibold text-slate-900 space-y-1">
+              <div>X(f) = ∫ x(t) e^(−j2πft) dt</div>
+              <div>x(t) = a₀/2 + Σ [aₙ cos(nω₀t) + bₙ sin(nω₀t)] = Σ Cₙ e^(jnω₀t)</div>
+            </div>
+            <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">
+              Fourier Series represents periodic signals with discrete harmonic weights, while
+              CTFT provides a continuous spectral density across positive and negative frequencies.
+            </p>
+          </div>
+
+          <div className="rounded-md border border-slate-200 bg-slate-50 p-4">
+            <div className="text-xs font-semibold text-slate-500">
+              Hilbert Transform &amp; Analytic Signal
+            </div>
+            <div className="mt-1 font-mono text-xs font-semibold text-slate-900">
+              H&#123;x(t)&#125; = (1/π) P.V. ∫ x(τ)/(t − τ) dτ | z(t) = x(t) + jH&#123;x(t)&#125;
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-3">
+          <div className="rounded-md border border-slate-200 bg-slate-50 p-4">
+            <div className="text-xs font-semibold text-slate-500">
+              FFT ↔ CTFT Numerical Approximation &amp; Periodic Extension
+            </div>
+            <div className="mt-1 font-mono text-xs font-semibold text-slate-900 space-y-1">
+              <div>X_CTFT(k Δf) ≈ Δt · FFT&#123;x[n]&#125;[k]   |   Δf = 1/T = fs/N</div>
+              <div>x_rec(t) = IFFT&#123;H(f) · X(f)&#125;</div>
+            </div>
+            <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">
+              Discrete FFT bins sample the CTFT every Δf = 1/T Hz over [−fs/2, +fs/2]. For
+              uploaded audio and video, inverse FFT and inverse Hilbert transforms reconstruct
+              complete waveforms and full video sequences without truncation.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderGuideMain = () => (
+    <div className="rounded-lg border border-slate-200 bg-white p-5">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 text-xs leading-relaxed text-slate-700">
+        <div className="space-y-2">
+          <h3 className="font-semibold text-slate-900">Signal &amp; Transform Library Workflow</h3>
+          <ol className="space-y-1.5 list-decimal list-inside">
+            <li>
+              Select Mathematical Signals (sine, cosine, square, triangle, sawtooth, composite,
+              or custom user-defined expression), Uploaded Audio, or Uploaded Video in{' '}
+              <strong>1. Signal &amp; Spectrum</strong>.
+            </li>
+            <li>
+              Open <strong>2. Fourier Analysis</strong> to explore Continuous-Time Fourier
+              Transform (with full audio CTFT+IFFT playback &amp; 2D video FFT/IFFT sequence
+              reconstruction) and periodic Fourier Series harmonic synthesis.
+            </li>
+            <li>
+              Inspect <strong>3. Hilbert Transform</strong> for quadrature components,
+              analytic signal z(t) = x(t) + jH&#123;x(t)&#125;, instantaneous envelope/phase/frequency,
+              and full audio &amp; video Hilbert outputs.
+            </li>
+          </ol>
+        </div>
+        <div className="rounded-md border border-slate-200 bg-slate-50 p-4 space-y-2">
+          <h3 className="font-semibold text-slate-900">Color Coding Legend</h3>
+          <div className="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
+            <span style={{ color: SIGNAL_COLORS.originalMessage }}>■ Original Signal (Purple)</span>
+            <span style={{ color: SIGNAL_COLORS.transmittedSignal }}>■ Harmonic / Re&#123;X&#125; (Blue)</span>
+            <span style={{ color: SIGNAL_COLORS.channelOutput }}>■ Instantaneous Phase (Orange)</span>
+            <span style={{ color: SIGNAL_COLORS.noise }}>■ Im&#123;X&#125; / Error (Red)</span>
+            <span style={{ color: SIGNAL_COLORS.recoveredSignal }}>■ Reconstructed / |z| (Green)</span>
+            <span style={{ color: SIGNAL_COLORS.localOscillator }}>■ Hilbert H&#123;x&#125; (Teal)</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-3">
       {/* Header & Pure Signal Analysis Navigation */}
-      <div className="rounded-lg border border-slate-200 bg-white px-5 py-4 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="shrink-0 rounded-lg border border-slate-200 bg-white px-4 py-3 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl font-bold text-slate-900">
+            <h1 className="text-lg font-bold text-slate-900">
               Signal &amp; Transform Library
             </h1>
             <p className="mt-0.5 text-xs text-slate-600">
@@ -1674,23 +2006,21 @@ export function SignalGeneratorLab() {
           <button
             type="button"
             onClick={() => {
+              setActiveExpId(null);
               setIsSteppingFrames(false);
               setInputSource('math');
               setParams(DEFAULT_CT_PARAMS);
               setActiveView('signal-spectrum');
             }}
-            className="flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+            className="flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             Reset Library
           </button>
         </div>
 
-        <div className="border-t border-slate-100 pt-3 space-y-1.5">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-            Signal Generation &amp; Mathematical Transforms
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => {
@@ -1699,8 +2029,8 @@ export function SignalGeneratorLab() {
               }}
               className={`flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                 activeView === 'signal-spectrum'
-                  ? 'border-purple-700 bg-purple-700 text-white'
-                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                  ? 'border-purple-700 bg-purple-700 text-white shadow-xs ring-2 ring-purple-200'
+                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-slate-900'
               }`}
             >
               <Activity className="h-3.5 w-3.5" />
@@ -1715,8 +2045,8 @@ export function SignalGeneratorLab() {
               }}
               className={`flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                 activeView === 'fourier'
-                  ? 'border-cyan-700 bg-cyan-700 text-white'
-                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                  ? 'border-cyan-700 bg-cyan-700 text-white shadow-xs ring-2 ring-cyan-200'
+                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-slate-900'
               }`}
             >
               <Waves className="h-3.5 w-3.5" />
@@ -1731,132 +2061,75 @@ export function SignalGeneratorLab() {
               }}
               className={`flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                 activeView === 'hilbert'
-                  ? 'border-teal-700 bg-teal-700 text-white'
-                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                  ? 'border-teal-700 bg-teal-700 text-white shadow-xs ring-2 ring-teal-200'
+                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-slate-900'
               }`}
             >
               <Sparkles className="h-3.5 w-3.5" />
               3. Hilbert Transform
             </button>
           </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setActiveView('tests')}
+              className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                activeView === 'tests'
+                  ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <ClipboardCheck className="h-3.5 w-3.5" />
+              Test Suite ({testSummary.total})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveView('theory')}
+              className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                activeView === 'theory'
+                  ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              Equations &amp; Parameters
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveView('guide')}
+              className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                activeView === 'guide'
+                  ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <HelpCircle className="h-3.5 w-3.5" />
+              Library Guide
+            </button>
+          </div>
         </div>
       </div>
 
       {/* ==================================================================
-          SECTION 1: SIGNAL & SPECTRUM (Pure Signal Generation & Analysis)
+          SPLIT WORKSPACE FOR ALL VIEWS
          ================================================================== */}
-      {activeView === 'signal-spectrum' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {renderSignalSourcePanel()}
-          <div className="space-y-5 lg:col-span-8">
-            {renderMediaPreviewBanner()}
-
-            {/* Readout Summary */}
-            <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-4 lg:grid-cols-7">
-              <div className="rounded bg-slate-50 p-2.5">
-                <div className="text-[11px] text-slate-500">Signal Duration</div>
-                <div className="mt-0.5 font-mono text-sm font-semibold text-slate-900 tabular-nums">
-                  {signalDurationDisplay.toFixed(3)} s
-                </div>
-              </div>
-              <div className="rounded bg-slate-50 p-2.5">
-                <div className="text-[11px] text-slate-500">Sampling (fs)</div>
-                <div className="mt-0.5 font-mono text-sm font-semibold text-slate-900 tabular-nums">
-                  {activeSamplingRateHz.toFixed(0)} Hz
-                </div>
-              </div>
-              <div className="rounded bg-slate-50 p-2.5">
-                <div className="text-[11px] text-slate-500">Resolution (Δf)</div>
-                <div className="mt-0.5 font-mono text-sm font-semibold text-slate-900 tabular-nums">
-                  {freqResDisplayHz.toFixed(2)} Hz
-                </div>
-              </div>
-              <div className="rounded bg-slate-50 p-2.5">
-                <div className="text-[11px] text-slate-500">99% Bandwidth</div>
-                <div className="mt-0.5 font-mono text-sm font-semibold text-slate-900 tabular-nums">
-                  {(fourierData.bandwidthHz ?? activeMaxFreq).toFixed(2)} Hz
-                </div>
-              </div>
-              <div className="rounded bg-slate-50 p-2.5">
-                <div className="text-[11px] text-slate-500">Peak Max / Min</div>
-                <div className="mt-0.5 font-mono text-xs font-semibold text-slate-900 tabular-nums">
-                  {signalData.peakMax.toFixed(2)} / {signalData.peakMin.toFixed(2)} V
-                </div>
-              </div>
-              <div className="rounded bg-slate-50 p-2.5">
-                <div className="text-[11px] text-slate-500">Mean Value</div>
-                <div className="mt-0.5 font-mono text-sm font-semibold text-slate-900 tabular-nums">
-                  {signalData.meanValue.toFixed(3)} V
-                </div>
-              </div>
-              <div className="rounded bg-slate-50 p-2.5">
-                <div className="text-[11px] text-slate-500">Energy ∫x²dt</div>
-                <div className="mt-0.5 font-mono text-sm font-semibold text-slate-900 tabular-nums">
-                  {signalData.energyEstimate.toFixed(3)} V²·s
-                </div>
-              </div>
-            </div>
-
-            <PlotlyChart data={timeTraces} layout={timeLayout} height={300} />
-
-            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-              <PlotlyChart data={fourierMagTraces} layout={fourierMagLayout} height={270} />
-              <PlotlyChart data={fourierPhaseTraces} layout={fourierPhaseLayout} height={270} />
-            </div>
-
-            {/* Dominant Frequency Components */}
-            <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-slate-900">
-                  Dominant Frequency Components
-                </h2>
-                <span className="font-mono text-xs text-slate-500">
-                  Window Duration: {signalDurationDisplay.toFixed(2)} s · Span: ±{activeMaxFreq}
-                </span>
-              </div>
-              {fourierData.dominantFrequencies.length > 0 ? (
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                  {fourierData.dominantFrequencies.map((pk, idx) => (
-                    <div
-                      key={`${pk.frequencyHz}-${idx}`}
-                      className="rounded border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs tabular-nums"
-                    >
-                      <div className="text-[11px] text-slate-500">Component {idx + 1}</div>
-                      <div className="font-semibold text-purple-800">
-                        {pk.frequencyHz.toFixed(2)} Hz · |X|={pk.magnitude.toFixed(3)}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-xs text-slate-600">
-                  Broadband / DC-centered spectrum with continuous energy distribution.
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ==================================================================
-          SECTION 2: FOURIER ANALYSIS (Fourier Transform + Fourier Series)
-         ================================================================== */}
-      {activeView === 'fourier' && (
-        <div className="space-y-5">
+      {activeView === 'fourier' ? (
+        <div className="flex flex-col gap-3">
           {/* Sub-mode switcher: A. Fourier Transform vs B. Fourier Series */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-5 py-3">
+          <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-2.5">
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                 Fourier Analysis Mode:
               </span>
-              <div className="flex items-center gap-1 rounded-md bg-slate-100 p-1">
+              <div className="flex items-center gap-1 rounded-md border border-slate-200 bg-slate-100 p-0.5">
                 <button
                   type="button"
                   onClick={() => setFourierMode('transform')}
-                  className={`rounded px-3 py-1 text-xs font-semibold whitespace-nowrap ${
+                  className={`rounded px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors ${
                     fourierMode === 'transform'
-                      ? 'bg-white text-cyan-800 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-cyan-700 text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                   }`}
                 >
                   A. Fourier Transform (CTFT)
@@ -1864,10 +2137,10 @@ export function SignalGeneratorLab() {
                 <button
                   type="button"
                   onClick={() => setFourierMode('series')}
-                  className={`rounded px-3 py-1 text-xs font-semibold whitespace-nowrap ${
+                  className={`rounded px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors ${
                     fourierMode === 'series'
-                      ? 'bg-white text-cyan-800 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-cyan-700 text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                   }`}
                 >
                   B. Fourier Series (Periodic)
@@ -1883,9 +2156,9 @@ export function SignalGeneratorLab() {
           </div>
 
           {fourierMode === 'transform' ? (
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <TwoStageSplitGrid>
               {renderSignalSourcePanel()}
-              <div className="space-y-4 lg:col-span-8">
+              <section className="min-w-0 space-y-4 lg:col-span-8 lg:h-full lg:overflow-y-auto lab-scroll lg:pr-1 pb-6">
                 {renderMediaPreviewBanner()}
 
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-2.5">
@@ -1896,14 +2169,14 @@ export function SignalGeneratorLab() {
                     <span className="font-mono">X(f) = ∫ x(t) e^(−j2πft) dt</span>
                   </div>
 
-                  <div className="flex items-center gap-1 rounded-md bg-slate-100 p-0.5">
+                  <div className="flex items-center gap-1 rounded-md border border-slate-200 bg-slate-100 p-0.5">
                     <button
                       type="button"
                       onClick={() => setFourierSubTab('mag-phase')}
-                      className={`rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
+                      className={`rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
                         fourierSubTab === 'mag-phase'
-                          ? 'bg-white text-slate-900 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-blue-600 text-white shadow-xs'
+                          : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                       }`}
                     >
                       Magnitude &amp; Phase
@@ -1911,10 +2184,10 @@ export function SignalGeneratorLab() {
                     <button
                       type="button"
                       onClick={() => setFourierSubTab('real-imag')}
-                      className={`rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
+                      className={`rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
                         fourierSubTab === 'real-imag'
-                          ? 'bg-white text-slate-900 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-blue-600 text-white shadow-xs'
+                          : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                       }`}
                     >
                       Real &amp; Imaginary
@@ -1989,8 +2262,8 @@ export function SignalGeneratorLab() {
                     scanRow={scanPosition}
                   />
                 )}
-              </div>
-            </div>
+              </section>
+            </TwoStageSplitGrid>
           ) : (
             <FourierSeriesPanel
               activeInputSource={inputSource}
@@ -2008,427 +2281,132 @@ export function SignalGeneratorLab() {
               scanPosition={scanPosition}
               onScanPositionChange={setScanPosition}
               extractionMode={extractionMode}
+              splitPaneLayout
+              sidebarFooter={renderGuidedExperiments()}
             />
           )}
         </div>
-      )}
-
-      {/* ==================================================================
-          SECTION 3: HILBERT TRANSFORM (Pure Mathematical Analysis)
-         ================================================================== */}
-      {activeView === 'hilbert' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      ) : (
+        <TwoStageSplitGrid>
           {renderSignalSourcePanel()}
-          <div className="space-y-4 lg:col-span-8">
-            {renderMediaPreviewBanner()}
+          <section className="min-w-0 space-y-4 lg:col-span-8 lg:h-full lg:overflow-y-auto lab-scroll lg:pr-1 pb-6">
+            {activeView === 'signal-spectrum' && renderSignalSpectrumMain()}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-2.5">
-              <div className="text-xs text-slate-700">
-                <span className="font-semibold text-slate-900">Hilbert &amp; Analytic Signal: </span>
-                <span className="font-mono">z(t) = x(t) + jH&#123;x(t)&#125;</span>
-              </div>
+            {activeView === 'hilbert' && (
+              <>
+                {renderMediaPreviewBanner()}
 
-              <div className="flex items-center gap-1 rounded-md bg-slate-100 p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setHilbertSubTab('pair-analytic')}
-                  className={`rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
-                    hilbertSubTab === 'pair-analytic'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Hilbert Pair, Analytic z(t) &amp; Spectrum
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setHilbertSubTab('instantaneous')}
-                  className={`rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
-                    hilbertSubTab === 'instantaneous'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Instantaneous Amplitude, Phase &amp; Freq
-                </button>
-              </div>
-            </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-2.5">
+                  <div className="text-xs text-slate-700">
+                    <span className="font-semibold text-slate-900">Hilbert &amp; Analytic Signal: </span>
+                    <span className="font-mono">z(t) = x(t) + jH&#123;x(t)&#125;</span>
+                  </div>
 
-            {hilbertSubTab === 'pair-analytic' ? (
-              <div className="space-y-4">
-                <PlotlyChart data={hilbertPairTraces} layout={hilbertPairLayout} height={280} />
-                <PlotlyChart data={analyticTraces} layout={analyticLayout} height={280} />
-                <PlotlyChart
-                  data={[
-                    {
-                      x: hilbertAnalyticSpectrum.f,
-                      y: hilbertAnalyticSpectrum.xMag,
-                      type: 'scatter',
-                      mode: 'lines',
-                      name: '|X(f)| Real Signal Spectrum',
-                      line: { color: SIGNAL_COLORS.originalMessage, width: 1.9 },
-                    },
-                    {
-                      x: hilbertAnalyticSpectrum.f,
-                      y: hilbertAnalyticSpectrum.zMag,
-                      type: 'scatter',
-                      mode: 'lines',
-                      name: '|Z(f)| Analytic Signal Spectrum (2U(f)X(f))',
-                      line: { color: SIGNAL_COLORS.localOscillator, width: 2.0, dash: 'dash' },
-                    },
-                  ]}
-                  layout={{
-                    title: {
-                      text: 'Frequency Domain: Real Signal |X(f)| vs. One-Sided Analytic Spectrum |Z(f)|',
-                    },
-                    xaxis: { title: { text: freqUnitLabel }, range: [-activeMaxFreq, activeMaxFreq] },
-                    yaxis: { title: { text: 'Magnitude' }, rangemode: 'tozero' },
-                  }}
-                  height={250}
-                />
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <PlotlyChart data={analyticTraces} layout={analyticLayout} height={260} />
-                <PlotlyChart data={instPhaseTraces} layout={instPhaseLayout} height={235} />
-                <PlotlyChart data={instFreqTraces} layout={instFreqLayout} height={235} />
-              </div>
-            )}
+                  <div className="flex items-center gap-1 rounded-md border border-slate-200 bg-slate-100 p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setHilbertSubTab('pair-analytic')}
+                      className={`rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
+                        hilbertSubTab === 'pair-analytic'
+                          ? 'bg-teal-700 text-white shadow-xs'
+                          : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+                      }`}
+                    >
+                      Hilbert Pair, Analytic z(t) &amp; Spectrum
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHilbertSubTab('instantaneous')}
+                      className={`rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
+                        hilbertSubTab === 'instantaneous'
+                          ? 'bg-teal-700 text-white shadow-xs'
+                          : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+                      }`}
+                    >
+                      Instantaneous Amplitude, Phase &amp; Freq
+                    </button>
+                  </div>
+                </div>
 
-            <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-slate-900">
-                  Hilbert Transform &amp; Analytic Signal Interpretation
-                </h2>
-                {hilbertData.measuredPhaseShiftDeg !== null && (
-                  <span className="font-mono text-xs font-semibold text-teal-700 tabular-nums">
-                    Measured Quadrature Shift: {hilbertData.measuredPhaseShiftDeg.toFixed(2)}°
-                  </span>
+                {hilbertSubTab === 'pair-analytic' ? (
+                  <div className="space-y-4">
+                    <PlotlyChart data={hilbertPairTraces} layout={hilbertPairLayout} height={280} />
+                    <PlotlyChart data={analyticTraces} layout={analyticLayout} height={280} />
+                    <PlotlyChart
+                      data={[
+                        {
+                          x: hilbertAnalyticSpectrum.f,
+                          y: hilbertAnalyticSpectrum.xMag,
+                          type: 'scatter',
+                          mode: 'lines',
+                          name: '|X(f)| Real Signal Spectrum',
+                          line: { color: SIGNAL_COLORS.originalMessage, width: 1.9 },
+                        },
+                        {
+                          x: hilbertAnalyticSpectrum.f,
+                          y: hilbertAnalyticSpectrum.zMag,
+                          type: 'scatter',
+                          mode: 'lines',
+                          name: '|Z(f)| Analytic Signal Spectrum (2U(f)X(f))',
+                          line: { color: SIGNAL_COLORS.localOscillator, width: 2.0, dash: 'dash' },
+                        },
+                      ]}
+                      layout={{
+                        title: {
+                          text: 'Frequency Domain: Real Signal |X(f)| vs. One-Sided Analytic Spectrum |Z(f)|',
+                        },
+                        xaxis: { title: { text: freqUnitLabel }, range: [-activeMaxFreq, activeMaxFreq] },
+                        yaxis: { title: { text: 'Magnitude' }, rangemode: 'tozero' },
+                      }}
+                      height={250}
+                    />
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    <PlotlyChart data={analyticTraces} layout={analyticLayout} height={260} />
+                    <PlotlyChart data={instPhaseTraces} layout={instPhaseLayout} height={235} />
+                    <PlotlyChart data={instFreqTraces} layout={instFreqLayout} height={235} />
+                  </div>
                 )}
-              </div>
-              <p className="text-xs leading-relaxed text-slate-700">
-                {hilbertData.theoreticalRelationship}
-              </p>
-            </div>
 
-            {(inputSource === 'audio' || inputSource === 'video') && (
-              <MediaTransformStudio
-                mode="hilbert"
-                mediaType={inputSource}
-                audioData={audioData}
-                audioChannel={audioChannel}
-                preserveStereo={preserveStereo}
-                videoMeta={videoMeta}
-                videoFrames={videoFrames}
-                videoComponent={videoComponent}
-                scanRow={scanPosition}
-              />
+                <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-sm font-semibold text-slate-900">
+                      Hilbert Transform &amp; Analytic Signal Interpretation
+                    </h2>
+                    {hilbertData.measuredPhaseShiftDeg !== null && (
+                      <span className="font-mono text-xs font-semibold text-teal-700 tabular-nums">
+                        Measured Quadrature Shift: {hilbertData.measuredPhaseShiftDeg.toFixed(2)}°
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs leading-relaxed text-slate-700">
+                    {hilbertData.theoreticalRelationship}
+                  </p>
+                </div>
+
+                {(inputSource === 'audio' || inputSource === 'video') && (
+                  <MediaTransformStudio
+                    mode="hilbert"
+                    mediaType={inputSource}
+                    audioData={audioData}
+                    audioChannel={audioChannel}
+                    preserveStereo={preserveStereo}
+                    videoMeta={videoMeta}
+                    videoFrames={videoFrames}
+                    videoComponent={videoComponent}
+                    scanRow={scanPosition}
+                  />
+                )}
+              </>
             )}
-          </div>
-        </div>
+
+            {activeView === 'tests' && renderTestsMain()}
+            {activeView === 'theory' && renderTheoryMain()}
+            {activeView === 'guide' && renderGuideMain()}
+          </section>
+        </TwoStageSplitGrid>
       )}
-
-      {/* ==================================================================
-          EDUCATIONAL EXPERIMENTS, TEST REPORT, EQUATIONS & GUIDE
-         ================================================================== */}
-      <section className="rounded-lg border border-slate-200 bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 px-5 py-3">
-          <div className="flex items-center gap-3">
-            <h2 className="text-sm font-semibold text-slate-900">
-              Signal &amp; Transform Library Theory, Guided Experiments &amp; Verification
-            </h2>
-          </div>
-
-          <div className="flex items-center gap-1 rounded-md bg-slate-100 p-1">
-            <button
-              type="button"
-              onClick={() => setEduTab('experiments')}
-              className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
-                eduTab === 'experiments'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <FlaskConical className="h-3.5 w-3.5" />
-              Guided Experiments (6)
-            </button>
-            <button
-              type="button"
-              onClick={() => setEduTab('tests')}
-              className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
-                eduTab === 'tests'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <ClipboardCheck className="h-3.5 w-3.5" />
-              Test Suite ({testSummary.total})
-            </button>
-            <button
-              type="button"
-              onClick={() => setEduTab('theory')}
-              className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
-                eduTab === 'theory'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <BookOpen className="h-3.5 w-3.5" />
-              Equations &amp; Parameters
-            </button>
-            <button
-              type="button"
-              onClick={() => setEduTab('guide')}
-              className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
-                eduTab === 'guide'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <HelpCircle className="h-3.5 w-3.5" />
-              Library Guide
-            </button>
-          </div>
-        </div>
-
-        <div className="p-5">
-          {eduTab === 'experiments' && (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {guidedExperiments.map((exp) => (
-                <div
-                  key={exp.id}
-                  className="flex flex-col justify-between rounded-md border border-slate-200 bg-slate-50/70 p-4"
-                >
-                  <div className="space-y-2 text-xs leading-relaxed">
-                    <h3 className="text-sm font-semibold text-slate-900">{exp.title}</h3>
-                    <p className="text-slate-700">
-                      <span className="font-semibold text-slate-900">Objective: </span>
-                      {exp.objective}
-                    </p>
-                    <p className="text-slate-600">
-                      <span className="font-semibold text-slate-900">Instructions: </span>
-                      {exp.instructions}
-                    </p>
-                    <p className="text-slate-700">
-                      <span className="font-semibold text-slate-900">Expected Observation: </span>
-                      {exp.expectedObservation}
-                    </p>
-                    <p className="text-slate-600">
-                      <span className="font-semibold text-slate-900">Explanation: </span>
-                      {exp.explanation}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={exp.apply}
-                    className="mt-4 w-full rounded-md border border-blue-600 bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50 transition-colors whitespace-nowrap"
-                  >
-                    Load Experiment
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {eduTab === 'tests' && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-slate-200 bg-slate-50 px-4 py-3">
-                <div className="space-y-0.5">
-                  <div className="text-xs font-semibold text-slate-900">
-                    Signal &amp; Transform Verification Test Report ({testSummary.total} Test Cases)
-                  </div>
-                  <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600 font-mono tabular-nums">
-                    <span className="text-emerald-700 font-semibold">
-                      PASS: {testSummary.passed}
-                    </span>
-                    <span className="text-rose-700 font-semibold">
-                      FAIL: {testSummary.failed}
-                    </span>
-                    <span className="text-slate-600 font-semibold">
-                      NOT TESTED: {testSummary.notTested}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={executeTestSuite}
-                    className="flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 transition-colors whitespace-nowrap"
-                  >
-                    <Play className="h-3.5 w-3.5" />
-                    Execute All {testSummary.total} Tests
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setTestReport(
-                        createNotTestedCTReport().filter((r) =>
-                          SIGNAL_TRANSFORM_TEST_IDS.has(r.id)
-                        )
-                      )
-                    }
-                    className="flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    Clear (NOT TESTED)
-                  </button>
-                </div>
-              </div>
-
-              <div className="overflow-x-auto rounded-md border border-slate-200">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
-                    <tr>
-                      <th className="px-3 py-2.5 font-semibold whitespace-nowrap">ID</th>
-                      <th className="px-3 py-2.5 font-semibold">Test Case Name</th>
-                      <th className="px-3 py-2.5 font-semibold whitespace-nowrap">Category</th>
-                      <th className="px-3 py-2.5 font-semibold">Input Parameters</th>
-                      <th className="px-3 py-2.5 font-semibold">Theoretical Result</th>
-                      <th className="px-3 py-2.5 font-semibold">Measured Result</th>
-                      <th className="px-3 py-2.5 font-semibold">Error / Deviation</th>
-                      <th className="px-3 py-2.5 font-semibold">Acceptance Criteria</th>
-                      <th className="px-3 py-2.5 font-semibold text-right whitespace-nowrap">
-                        Status
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 bg-white">
-                    {testReport.map((row) => (
-                      <tr key={row.id} className="hover:bg-slate-50/70 align-top">
-                        <td className="px-3 py-2.5 font-mono font-semibold text-slate-900 whitespace-nowrap">
-                          {row.id}
-                        </td>
-                        <td className="px-3 py-2.5 font-medium text-slate-900 min-w-[160px]">
-                          {row.name}
-                        </td>
-                        <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">
-                          {row.category}
-                        </td>
-                        <td className="px-3 py-2.5 font-mono text-[11px] text-slate-700 min-w-[180px]">
-                          {row.inputParams}
-                        </td>
-                        <td className="px-3 py-2.5 font-mono text-[11px] text-slate-700 min-w-[180px]">
-                          {row.theoretical}
-                        </td>
-                        <td className="px-3 py-2.5 font-mono text-[11px] text-slate-900 min-w-[190px]">
-                          {row.measured}
-                        </td>
-                        <td className="px-3 py-2.5 font-mono text-[11px] text-slate-600 min-w-[150px]">
-                          {row.errorDesc}
-                        </td>
-                        <td className="px-3 py-2.5 font-mono text-[11px] text-slate-600 min-w-[170px]">
-                          {row.acceptanceCriteria}
-                        </td>
-                        <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                          {row.status === 'PASS' ? (
-                            <span className="inline-flex items-center gap-1 font-mono font-semibold text-emerald-700">
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              PASS
-                            </span>
-                          ) : row.status === 'FAIL' ? (
-                            <span className="inline-flex items-center gap-1 font-mono font-semibold text-rose-700">
-                              <XCircle className="h-3.5 w-3.5" />
-                              FAIL
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 font-mono font-semibold text-slate-500">
-                              <Clock className="h-3.5 w-3.5" />
-                              NOT TESTED
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {eduTab === 'theory' && (
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <div className="space-y-3">
-                <div className="rounded-md border border-slate-200 bg-slate-50 p-4">
-                  <div className="text-xs font-semibold text-slate-500">
-                    Continuous-Time Fourier Transform (CTFT) &amp; Fourier Series
-                  </div>
-                  <div className="mt-1 font-mono text-xs font-semibold text-slate-900 space-y-1">
-                    <div>X(f) = ∫ x(t) e^(−j2πft) dt</div>
-                    <div>x(t) = a₀/2 + Σ [aₙ cos(nω₀t) + bₙ sin(nω₀t)] = Σ Cₙ e^(jnω₀t)</div>
-                  </div>
-                  <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">
-                    Fourier Series represents periodic signals with discrete harmonic weights, while
-                    CTFT provides a continuous spectral density across positive and negative frequencies.
-                  </p>
-                </div>
-
-                <div className="rounded-md border border-slate-200 bg-slate-50 p-4">
-                  <div className="text-xs font-semibold text-slate-500">
-                    Hilbert Transform &amp; Analytic Signal
-                  </div>
-                  <div className="mt-1 font-mono text-xs font-semibold text-slate-900">
-                    H&#123;x(t)&#125; = (1/π) P.V. ∫ x(τ)/(t − τ) dτ | z(t) = x(t) + jH&#123;x(t)&#125;
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <div className="rounded-md border border-slate-200 bg-slate-50 p-4">
-                  <div className="text-xs font-semibold text-slate-500">
-                    FFT ↔ CTFT Numerical Approximation &amp; Periodic Extension
-                  </div>
-                  <div className="mt-1 font-mono text-xs font-semibold text-slate-900 space-y-1">
-                    <div>X_CTFT(k Δf) ≈ Δt · FFT&#123;x[n]&#125;[k]   |   Δf = 1/T = fs/N</div>
-                    <div>x_rec(t) = IFFT&#123;H(f) · X(f)&#125;</div>
-                  </div>
-                  <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">
-                    Discrete FFT bins sample the CTFT every Δf = 1/T Hz over [−fs/2, +fs/2]. For
-                    uploaded audio and video, inverse FFT and inverse Hilbert transforms reconstruct
-                    complete waveforms and full video sequences without truncation.
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {eduTab === 'guide' && (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 text-xs leading-relaxed text-slate-700">
-              <div className="space-y-2">
-                <h3 className="font-semibold text-slate-900">Signal &amp; Transform Library Workflow</h3>
-                <ol className="space-y-1.5 list-decimal list-inside">
-                  <li>
-                    Select Mathematical Signals (sine, cosine, square, triangle, sawtooth, composite,
-                    or custom user-defined expression), Uploaded Audio, or Uploaded Video in{' '}
-                    <strong>1. Signal &amp; Spectrum</strong>.
-                  </li>
-                  <li>
-                    Open <strong>2. Fourier Analysis</strong> to explore Continuous-Time Fourier
-                    Transform (with full audio CTFT+IFFT playback &amp; 2D video FFT/IFFT sequence
-                    reconstruction) and periodic Fourier Series harmonic synthesis.
-                  </li>
-                  <li>
-                    Inspect <strong>3. Hilbert Transform</strong> for quadrature components,
-                    analytic signal z(t) = x(t) + jH&#123;x(t)&#125;, instantaneous envelope/phase/frequency,
-                    and full audio &amp; video Hilbert outputs.
-                  </li>
-                </ol>
-              </div>
-              <div className="rounded-md border border-slate-200 bg-slate-50 p-4 space-y-2">
-                <h3 className="font-semibold text-slate-900">Color Coding Legend</h3>
-                <div className="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
-                  <span style={{ color: SIGNAL_COLORS.originalMessage }}>■ Original Signal (Purple)</span>
-                  <span style={{ color: SIGNAL_COLORS.transmittedSignal }}>■ Harmonic / Re&#123;X&#125; (Blue)</span>
-                  <span style={{ color: SIGNAL_COLORS.channelOutput }}>■ Instantaneous Phase (Orange)</span>
-                  <span style={{ color: SIGNAL_COLORS.noise }}>■ Im&#123;X&#125; / Error (Red)</span>
-                  <span style={{ color: SIGNAL_COLORS.recoveredSignal }}>■ Reconstructed / |z| (Green)</span>
-                  <span style={{ color: SIGNAL_COLORS.localOscillator }}>■ Hilbert H&#123;x&#125; (Teal)</span>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      </section>
     </div>
   );
 }

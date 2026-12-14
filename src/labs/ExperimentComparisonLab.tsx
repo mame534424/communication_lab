@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { RefreshCw, RotateCcw, Sliders } from 'lucide-react';
+import { CheckCircle2, RefreshCw, RotateCcw, Sliders } from 'lucide-react';
 import type { Data, Layout } from 'plotly.js';
 import { ControlSlider } from '../components/ControlSlider';
 import { PlotlyChart } from '../components/PlotlyChart';
+import { TwoStageSplitGrid } from '../components/TwoStageSplitGrid';
 import type { FmDetectorType } from '../dsp/fm';
 import {
   CUSTOM_MATH_PRESETS,
@@ -62,6 +63,15 @@ const MESSAGE_TYPE_OPTIONS: { id: SharedMessageType; label: string }[] = [
 
 type ComparisonViewMode = 'side-by-side' | 'overlay';
 type SpectrumScaleMode = 'linear' | 'db';
+type ComparisonPresetId = 'all5' | 'fm-gain' | 'am-overmod' | 'ssb-bw' | 'custom-math';
+
+const COMPARISON_PRESETS: { id: ComparisonPresetId; label: string }[] = [
+  { id: 'all5', label: 'All 5 at 15 dB' },
+  { id: 'fm-gain', label: 'FM Wideband Gain' },
+  { id: 'am-overmod', label: 'AM Over-Modulation' },
+  { id: 'ssb-bw', label: 'SSB vs DSB BW' },
+  { id: 'custom-math', label: 'Custom Math Signal' },
+];
 
 export function ExperimentComparisonLab() {
   const [messageConfig, setMessageConfig] = useState<SharedMessageConfig>(DEFAULT_MESSAGE_CONFIG);
@@ -75,6 +85,7 @@ export function ExperimentComparisonLab() {
   const [carrier, setCarrier] = useState<ComparisonCarrierConfig>(DEFAULT_CARRIER);
   const [schemeParams, setSchemeParams] = useState<ComparisonSchemeParams>(DEFAULT_SCHEME_PARAMS);
   const [channel, setChannel] = useState<ComparisonChannelConfig>(DEFAULT_CHANNEL);
+  const [activePresetId, setActivePresetId] = useState<ComparisonPresetId | null>('all5');
 
   const [viewMode, setViewMode] = useState<ComparisonViewMode>('side-by-side');
   const [rfZoomMs, setRfZoomMs] = useState<number>(45);
@@ -97,6 +108,7 @@ export function ExperimentComparisonLab() {
   const effectiveZoomMs = Math.min(maxDurationMs, Math.max(12, rfZoomMs));
 
   const toggleScheme = (id: ModulationSchemeId) => {
+    setActivePresetId(null);
     setSelectedSchemes((prev) => {
       if (prev.includes(id)) {
         if (prev.length === 1) return prev; // keep at least one scheme active
@@ -114,11 +126,11 @@ export function ExperimentComparisonLab() {
     setChannel(DEFAULT_CHANNEL);
     setRfZoomMs(45);
     setSpectrumScale('linear');
+    setActivePresetId('all5');
   };
 
-  const applyPreset = (
-    presetId: 'all5' | 'fm-gain' | 'am-overmod' | 'ssb-bw' | 'custom-math'
-  ) => {
+  const applyPreset = (presetId: ComparisonPresetId) => {
+    setActivePresetId(presetId);
     if (presetId === 'all5') {
       handleResetAll();
     } else if (presetId === 'fm-gain') {
@@ -401,129 +413,54 @@ export function ExperimentComparisonLab() {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Lab Header & Presets */}
-      <section className="rounded-lg border border-slate-200 bg-white p-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1">
-            <div className="text-xs font-medium text-slate-500">
-              End-to-End Analog Communication Systems Experiment · Single Continuous Workspace
-            </div>
-            <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-              End-to-End Modulation &amp; Performance Comparison Lab
-            </h1>
-            <p className="max-w-3xl text-xs leading-relaxed text-slate-600">
-              Configure one shared message signal, modulate it simultaneously across Conventional AM,
-              DSB-SC, SSB-SC, FM, and PM, pass all waveforms through identical AWGN channel conditions,
-              demodulate automatically at each receiver, and compare quantitative fidelity, bandwidth,
-              and power side by side.
-            </p>
+    <div className="flex flex-col gap-3">
+      {/* Compact Fixed Lab Header & Presets */}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3">
+        <div className="min-w-0 max-w-2xl">
+          <div className="text-[11px] font-medium text-slate-500">
+            End-to-End Analog Communication Systems Experiment · Single Continuous Workspace
           </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => applyPreset('all5')}
-              className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
-            >
-              All 5 at 15 dB
-            </button>
-            <button
-              type="button"
-              onClick={() => applyPreset('fm-gain')}
-              className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
-            >
-              FM Wideband Gain
-            </button>
-            <button
-              type="button"
-              onClick={() => applyPreset('am-overmod')}
-              className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
-            >
-              AM Over-Modulation
-            </button>
-            <button
-              type="button"
-              onClick={() => applyPreset('ssb-bw')}
-              className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
-            >
-              SSB vs DSB BW
-            </button>
-            <button
-              type="button"
-              onClick={() => applyPreset('custom-math')}
-              className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
-            >
-              Custom Math Signal
-            </button>
-            <button
-              type="button"
-              onClick={handleResetAll}
-              className="inline-flex items-center gap-1.5 rounded bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Reset
-            </button>
-          </div>
+          <h1 className="text-lg font-bold tracking-tight text-slate-900">
+            End-to-End Modulation &amp; Performance Comparison Lab
+          </h1>
+          <p className="mt-0.5 text-xs leading-snug text-slate-600">
+            Compare Conventional AM, DSB-SC, SSB-SC, FM, and PM side by side under identical shared message and AWGN channel conditions.
+          </p>
         </div>
 
-        {/* Continuous 5-Stage Experiment Pipeline Strip */}
-        <div className="mt-4 grid grid-cols-1 gap-2 border-t border-slate-100 pt-4 sm:grid-cols-2 lg:grid-cols-5">
-          <div className="rounded border border-slate-200 bg-slate-50/70 px-3 py-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              1. Message m(t)
-            </div>
-            <div className="mt-0.5 font-mono text-xs font-semibold text-slate-900 tabular-nums truncate">
-              {MESSAGE_TYPE_OPTIONS.find((o) => o.id === messageConfig.type)?.label} · W ={' '}
-              {sharedMessage.bandwidthHz.toFixed(0)} Hz
-            </div>
-          </div>
-
-          <div className="rounded border border-slate-200 bg-slate-50/70 px-3 py-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              2. Modulators
-            </div>
-            <div className="mt-0.5 font-mono text-xs font-semibold text-slate-900 tabular-nums truncate">
-              {results.map((r) => r.id.toUpperCase()).join(' · ')} ({results.length})
-            </div>
-          </div>
-
-          <div className="rounded border border-slate-200 bg-slate-50/70 px-3 py-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              3. AWGN Channel
-            </div>
-            <div className="mt-0.5 font-mono text-xs font-semibold text-slate-900 tabular-nums truncate">
-              {channel.noiseEnabled ? `SNR ${channel.snrDb.toFixed(1)} dB` : 'Noise Off (Clean)'} · g ={' '}
-              {channel.channelGain.toFixed(2)}
-            </div>
-          </div>
-
-          <div className="rounded border border-slate-200 bg-slate-50/70 px-3 py-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              4. Auto Receivers
-            </div>
-            <div className="mt-0.5 font-mono text-xs font-semibold text-slate-900 tabular-nums truncate">
-              {results.length} Matched Demodulator{results.length > 1 ? 's' : ''}
-            </div>
-          </div>
-
-          <div className="rounded border border-slate-200 bg-slate-50/70 px-3 py-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              5. Best Output SNR
-            </div>
-            <div className="mt-0.5 font-mono text-xs font-semibold text-emerald-700 tabular-nums truncate">
-              {summaryStats
-                ? `${summaryStats.bestSnr.shortName}: ${summaryStats.bestSnr.metrics.outputSnrDb.toFixed(1)} dB`
-                : '—'}
-            </div>
-          </div>
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          {COMPARISON_PRESETS.map((preset) => {
+            const isActive = activePresetId === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => applyPreset(preset.id)}
+                className={`rounded border px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  isActive
+                    ? 'border-blue-600 bg-blue-600 text-white shadow-xs ring-2 ring-blue-600/20'
+                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={handleResetAll}
+            className="inline-flex items-center gap-1.5 rounded border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Reset
+          </button>
         </div>
-      </section>
+      </div>
 
-      {/* Main Two-Column Continuous Workspace */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-        {/* LEFT: Unified Control Deck */}
-        <aside className="space-y-4 lg:col-span-4">
+      {/* Main Independent Split Workspace */}
+      <TwoStageSplitGrid>
+        {/* LEFT Scrollable Control Deck */}
+        <aside className="space-y-4 lg:col-span-4 lg:h-full lg:overflow-y-auto lab-scroll lg:pr-1 pb-6">
           {/* Control Block 1: Message Signal */}
           <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
@@ -543,11 +480,14 @@ export function ExperimentComparisonLab() {
                   <button
                     key={opt.id}
                     type="button"
-                    onClick={() => setMessageConfig((prev) => ({ ...prev, type: opt.id }))}
-                    className={`rounded border px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                    onClick={() => {
+                      setActivePresetId(null);
+                      setMessageConfig((prev) => ({ ...prev, type: opt.id }));
+                    }}
+                    className={`rounded border px-2 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                       active
-                        ? 'border-blue-600 bg-blue-600 text-white'
-                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                        ? 'border-blue-600 bg-blue-600 text-white shadow-xs ring-2 ring-blue-600/20'
+                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-slate-900'
                     }`}
                   >
                     {opt.label}
@@ -573,9 +513,10 @@ export function ExperimentComparisonLab() {
                     id="custom-math-expr"
                     type="text"
                     value={messageConfig.customExpression}
-                    onChange={(e) =>
-                      setMessageConfig((prev) => ({ ...prev, customExpression: e.target.value }))
-                    }
+                    onChange={(e) => {
+                      setActivePresetId(null);
+                      setMessageConfig((prev) => ({ ...prev, customExpression: e.target.value }));
+                    }}
                     placeholder="Am * cos(2 * pi * fm * t)"
                     className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
                   />
@@ -594,22 +535,32 @@ export function ExperimentComparisonLab() {
                 <div className="space-y-1">
                   <div className="text-[11px] font-medium text-slate-600">Formula Presets</div>
                   <div className="flex flex-wrap gap-1.5">
-                    {CUSTOM_MATH_PRESETS.map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() =>
-                          setMessageConfig((prev) => ({
-                            ...prev,
-                            customExpression: preset.expression,
-                            customBandwidthHz: preset.bandwidthHz,
-                          }))
-                        }
-                        className="rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
+                    {CUSTOM_MATH_PRESETS.map((preset) => {
+                      const isPresetActive =
+                        messageConfig.customExpression === preset.expression &&
+                        messageConfig.customBandwidthHz === preset.bandwidthHz;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => {
+                            setActivePresetId(null);
+                            setMessageConfig((prev) => ({
+                              ...prev,
+                              customExpression: preset.expression,
+                              customBandwidthHz: preset.bandwidthHz,
+                            }));
+                          }}
+                          className={`rounded border px-2 py-1 text-[11px] font-semibold transition-colors ${
+                            isPresetActive
+                              ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -728,19 +679,35 @@ export function ExperimentComparisonLab() {
           <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
               <h2 className="text-sm font-semibold text-slate-900">2. Modulation &amp; Carrier</h2>
-              <div className="flex items-center gap-2 text-[11px]">
+              <div className="flex items-center gap-1 rounded border border-slate-200 bg-slate-100 p-0.5 text-[11px]">
                 <button
                   type="button"
-                  onClick={() => setSelectedSchemes(ALL_SCHEMES)}
-                  className="font-medium text-blue-700 hover:underline"
+                  onClick={() => {
+                    setActivePresetId(null);
+                    setSelectedSchemes(ALL_SCHEMES);
+                  }}
+                  className={`rounded px-2 py-0.5 font-semibold transition-colors ${
+                    selectedSchemes.length === ALL_SCHEMES.length
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+                  }`}
                 >
                   All 5
                 </button>
-                <span className="text-slate-300">|</span>
                 <button
                   type="button"
-                  onClick={() => setSelectedSchemes(['am', 'ssb', 'fm'])}
-                  className="font-medium text-blue-700 hover:underline"
+                  onClick={() => {
+                    setActivePresetId(null);
+                    setSelectedSchemes(['am', 'ssb', 'fm']);
+                  }}
+                  className={`rounded px-2 py-0.5 font-semibold transition-colors ${
+                    selectedSchemes.length === 3 &&
+                    selectedSchemes.includes('am') &&
+                    selectedSchemes.includes('ssb') &&
+                    selectedSchemes.includes('fm')
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+                  }`}
                 >
                   AM / SSB / FM
                 </button>
@@ -755,7 +722,10 @@ export function ExperimentComparisonLab() {
               step={50}
               unit="Hz"
               decimals={0}
-              onChange={(v) => setCarrier((prev) => ({ ...prev, carrierFrequencyHz: v }))}
+              onChange={(v) => {
+                setActivePresetId(null);
+                setCarrier((prev) => ({ ...prev, carrierFrequencyHz: v }));
+              }}
             />
 
             <ControlSlider
@@ -766,7 +736,10 @@ export function ExperimentComparisonLab() {
               step={0.1}
               unit="V"
               decimals={1}
-              onChange={(v) => setCarrier((prev) => ({ ...prev, carrierAmplitude: v }))}
+              onChange={(v) => {
+                setActivePresetId(null);
+                setCarrier((prev) => ({ ...prev, carrierAmplitude: v }));
+              }}
             />
 
             <div className="space-y-2 border-t border-slate-100 pt-3">
@@ -781,22 +754,30 @@ export function ExperimentComparisonLab() {
                     <button
                       key={id}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => toggleScheme(id)}
                       className={`flex items-center justify-between rounded border px-3 py-2 text-left text-xs transition-colors ${
                         active
-                          ? 'border-slate-800 bg-slate-900 text-white'
-                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                          ? 'border-slate-900 bg-slate-900 text-white font-semibold shadow-xs'
+                          : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                       }`}
                     >
-                      <span className="flex items-center gap-2 font-medium">
+                      <span className="flex items-center gap-2">
                         <span
-                          className="h-2.5 w-2.5 rounded-full shrink-0"
+                          className="h-2.5 w-2.5 rounded-full shrink-0 ring-1 ring-white/40"
                           style={{ backgroundColor: meta.color }}
                         />
                         {meta.shortName}
                       </span>
-                      <span className="font-mono text-[11px] opacity-80">
-                        {active ? 'Active' : 'Off'}
+                      <span className="inline-flex items-center gap-1 font-mono text-[11px]">
+                        {active ? (
+                          <>
+                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                            <span>Active</span>
+                          </>
+                        ) : (
+                          <span className="opacity-70">Off</span>
+                        )}
                       </span>
                     </button>
                   );
@@ -828,7 +809,7 @@ export function ExperimentComparisonLab() {
                   />
                   <div className="flex items-center justify-between gap-2 pt-1">
                     <span className="text-[11px] font-medium text-slate-600">AM Receiver</span>
-                    <div className="flex gap-1">
+                    <div className="flex gap-1 rounded border border-slate-200 bg-slate-100 p-0.5">
                       {(['auto', 'coherent'] as const).map((mode) => (
                         <button
                           key={mode}
@@ -839,10 +820,10 @@ export function ExperimentComparisonLab() {
                               am: { ...prev.am, demodulator: mode },
                             }))
                           }
-                          className={`rounded border px-2 py-0.5 text-[11px] font-medium ${
+                          className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors ${
                             schemeParams.am.demodulator === mode
-                              ? 'border-blue-600 bg-blue-600 text-white'
-                              : 'border-slate-200 bg-white text-slate-700'
+                              ? 'bg-blue-600 text-white shadow-xs'
+                              : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                           }`}
                         >
                           {mode === 'auto' ? 'Auto (Envelope)' : 'Coherent'}
@@ -879,7 +860,7 @@ export function ExperimentComparisonLab() {
                   <div className="text-xs font-semibold text-slate-800">SSB-SC Parameters</div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-medium text-slate-600">Sideband</span>
-                    <div className="flex gap-1">
+                    <div className="flex gap-1 rounded border border-slate-200 bg-slate-100 p-0.5">
                       {(['USB', 'LSB'] as SsbSideband[]).map((sb) => (
                         <button
                           key={sb}
@@ -890,10 +871,10 @@ export function ExperimentComparisonLab() {
                               ssb: { ...prev.ssb, sideband: sb },
                             }))
                           }
-                          className={`rounded border px-2.5 py-0.5 text-[11px] font-medium ${
+                          className={`rounded px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
                             schemeParams.ssb.sideband === sb
-                              ? 'border-teal-600 bg-teal-600 text-white'
-                              : 'border-slate-200 bg-white text-slate-700'
+                              ? 'bg-teal-600 text-white shadow-xs'
+                              : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                           }`}
                         >
                           {sb}
@@ -903,7 +884,7 @@ export function ExperimentComparisonLab() {
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-medium text-slate-600">TX Method</span>
-                    <div className="flex gap-1">
+                    <div className="flex gap-1 rounded border border-slate-200 bg-slate-100 p-0.5">
                       {(
                         [
                           { id: 'phase-shift', label: 'Hilbert' },
@@ -919,10 +900,10 @@ export function ExperimentComparisonLab() {
                               ssb: { ...prev.ssb, method: m.id },
                             }))
                           }
-                          className={`rounded border px-2 py-0.5 text-[11px] font-medium ${
+                          className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors ${
                             schemeParams.ssb.method === m.id
-                              ? 'border-teal-600 bg-teal-600 text-white'
-                              : 'border-slate-200 bg-white text-slate-700'
+                              ? 'bg-teal-600 text-white shadow-xs'
+                              : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                           }`}
                         >
                           {m.label}
@@ -987,7 +968,7 @@ export function ExperimentComparisonLab() {
                   />
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-medium text-slate-600">PM Receiver</span>
-                    <div className="flex gap-1">
+                    <div className="flex gap-1 rounded border border-slate-200 bg-slate-100 p-0.5">
                       {(
                         [
                           { id: 'pll', label: 'Type-2 PLL' },
@@ -1003,10 +984,10 @@ export function ExperimentComparisonLab() {
                               pm: { ...prev.pm, demodulator: d.id },
                             }))
                           }
-                          className={`rounded border px-2 py-0.5 text-[11px] font-medium ${
+                          className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors ${
                             schemeParams.pm.demodulator === d.id
-                              ? 'border-amber-600 bg-amber-600 text-white'
-                              : 'border-slate-200 bg-white text-slate-700'
+                              ? 'bg-amber-600 text-white shadow-xs'
+                              : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                           }`}
                         >
                           {d.label}
@@ -1102,8 +1083,62 @@ export function ExperimentComparisonLab() {
           </div>
         </aside>
 
-        {/* RIGHT: Signal Visualization Stage */}
-        <section className="space-y-5 lg:col-span-8">
+        {/* RIGHT Scrollable Signal Visualization & Performance Stage */}
+        <section className="min-w-0 space-y-5 lg:col-span-8 lg:h-full lg:overflow-y-auto lab-scroll lg:pr-1 pb-6">
+          {/* Continuous 5-Stage Experiment Pipeline Strip (Inside Right Scrollable Stage) */}
+          <div className="rounded-lg border border-slate-200 bg-white p-3.5">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-5">
+              <div className="rounded border border-slate-200 bg-slate-50/70 px-3 py-2">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  1. Message m(t)
+                </div>
+                <div className="mt-0.5 font-mono text-xs font-semibold text-slate-900 tabular-nums truncate">
+                  {MESSAGE_TYPE_OPTIONS.find((o) => o.id === messageConfig.type)?.label} · W ={' '}
+                  {sharedMessage.bandwidthHz.toFixed(0)} Hz
+                </div>
+              </div>
+
+              <div className="rounded border border-slate-200 bg-slate-50/70 px-3 py-2">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  2. Modulators
+                </div>
+                <div className="mt-0.5 font-mono text-xs font-semibold text-slate-900 tabular-nums truncate">
+                  {results.map((r) => r.id.toUpperCase()).join(' · ')} ({results.length})
+                </div>
+              </div>
+
+              <div className="rounded border border-slate-200 bg-slate-50/70 px-3 py-2">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  3. AWGN Channel
+                </div>
+                <div className="mt-0.5 font-mono text-xs font-semibold text-slate-900 tabular-nums truncate">
+                  {channel.noiseEnabled ? `SNR ${channel.snrDb.toFixed(1)} dB` : 'Noise Off (Clean)'} · g ={' '}
+                  {channel.channelGain.toFixed(2)}
+                </div>
+              </div>
+
+              <div className="rounded border border-slate-200 bg-slate-50/70 px-3 py-2">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  4. Auto Receivers
+                </div>
+                <div className="mt-0.5 font-mono text-xs font-semibold text-slate-900 tabular-nums truncate">
+                  {results.length} Matched Demodulator{results.length > 1 ? 's' : ''}
+                </div>
+              </div>
+
+              <div className="rounded border border-slate-200 bg-slate-50/70 px-3 py-2">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  5. Best Output SNR
+                </div>
+                <div className="mt-0.5 font-mono text-xs font-semibold text-emerald-700 tabular-nums truncate">
+                  {summaryStats
+                    ? `${summaryStats.bestSnr.shortName}: ${summaryStats.bestSnr.metrics.outputSnrDb.toFixed(1)} dB`
+                    : '—'}
+                </div>
+              </div>
+            </div>
+          </div>
+
           {nyquistWarning && (
             <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
               {nyquistWarning}
@@ -1141,14 +1176,14 @@ export function ExperimentComparisonLab() {
           {/* Stages 2-4 Controls: Side-by-Side vs Unified Overlay + Zoom & Spectrum Scale */}
           <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1 rounded-md border border-slate-200 bg-slate-100 p-0.5">
                 <button
                   type="button"
                   onClick={() => setViewMode('side-by-side')}
-                  className={`rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
                     viewMode === 'side-by-side'
-                      ? 'border-slate-900 bg-slate-900 text-white'
-                      : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                   }`}
                 >
                   Side-by-Side Comparison
@@ -1156,10 +1191,10 @@ export function ExperimentComparisonLab() {
                 <button
                   type="button"
                   onClick={() => setViewMode('overlay')}
-                  className={`rounded border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
                     viewMode === 'overlay'
-                      ? 'border-slate-900 bg-slate-900 text-white'
-                      : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                   }`}
                 >
                   Unified Overlay Plots
@@ -1179,23 +1214,23 @@ export function ExperimentComparisonLab() {
                     step={2}
                     value={effectiveZoomMs}
                     onChange={(e) => setRfZoomMs(Number(e.target.value))}
-                    className="w-24 cursor-pointer"
+                    className="w-24 cursor-pointer lab-slider"
                   />
                   <span className="font-mono text-[11px] text-slate-700 tabular-nums w-12">
                     {effectiveZoomMs} ms
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1 rounded border border-slate-200 bg-slate-100 p-0.5">
                   {(['linear', 'db'] as SpectrumScaleMode[]).map((sc) => (
                     <button
                       key={sc}
                       type="button"
                       onClick={() => setSpectrumScale(sc)}
-                      className={`rounded border px-2 py-1 text-[11px] font-medium ${
+                      className={`rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                         spectrumScale === sc
-                          ? 'border-blue-600 bg-blue-600 text-white'
-                          : 'border-slate-200 bg-slate-50 text-slate-700'
+                          ? 'bg-blue-600 text-white shadow-xs'
+                          : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                       }`}
                     >
                       {sc === 'linear' ? 'Linear Mag' : 'dB Scale'}
@@ -1383,11 +1418,8 @@ export function ExperimentComparisonLab() {
               </div>
             )}
           </div>
-        </section>
-      </div>
-
-      {/* BOTTOM FULL-WIDTH SECTION: Stage 5 Performance Comparison & Trade-Off Analysis */}
-      <section className="rounded-lg border border-slate-200 bg-white p-5 space-y-5">
+          {/* Stage 5 Performance Comparison & Trade-Off Analysis (Inside Right Scrollable Stage) */}
+          <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-3">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
@@ -1589,7 +1621,9 @@ export function ExperimentComparisonLab() {
             of requiring coherent local oscillator synchronization.
           </p>
         </div>
-      </section>
+          </div>
+        </section>
+      </TwoStageSplitGrid>
     </div>
   );
 }

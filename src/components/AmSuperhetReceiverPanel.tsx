@@ -421,21 +421,25 @@ export function AmSuperhetReceiverPanel({
                 className="h-4 w-4 rounded border-slate-300 text-blue-600"
               />
             </label>
-            <div className="grid grid-cols-3 gap-1 rounded bg-slate-100 p-0.5">
-              {(['butterworth', 'chebyshev', 'ideal'] as SuperhetFilterType[]).map((ft) => (
-                <button
-                  key={ft}
-                  type="button"
-                  onClick={() => patch({ rfFilterType: ft })}
-                  className={`rounded px-2 py-1 text-[11px] font-medium capitalize ${
-                    params.rfFilterType === ft
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {ft}
-                </button>
-              ))}
+            <div className="grid grid-cols-3 gap-1 rounded border border-slate-200 bg-slate-100 p-0.5">
+              {(['butterworth', 'chebyshev', 'ideal'] as SuperhetFilterType[]).map((ft) => {
+                const isSelected = params.rfFilterType === ft;
+                return (
+                  <button
+                    key={ft}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => patch({ rfFilterType: ft })}
+                    className={`rounded px-2 py-1 text-[11px] font-semibold capitalize transition-all ${
+                      isSelected
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                    }`}
+                  >
+                    {ft}
+                  </button>
+                );
+              })}
             </div>
             <ControlSlider
               label="RF Center Frequency"
@@ -528,21 +532,25 @@ export function AmSuperhetReceiverPanel({
       case 3:
         return (
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-1 rounded bg-slate-100 p-0.5">
-              {(['high-side', 'low-side'] as SuperhetInjectionMode[]).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => patch({ injectionMode: mode })}
-                  className={`rounded px-2 py-1 text-[11px] font-medium ${
-                    params.injectionMode === mode
-                      ? 'bg-white text-blue-700 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {mode === 'high-side' ? 'High-Side (f_RF + f_IF)' : 'Low-Side (f_RF − f_IF)'}
-                </button>
-              ))}
+            <div className="grid grid-cols-2 gap-1 rounded border border-slate-200 bg-slate-100 p-0.5">
+              {(['high-side', 'low-side'] as SuperhetInjectionMode[]).map((mode) => {
+                const isSelected = params.injectionMode === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => patch({ injectionMode: mode })}
+                    className={`rounded px-2 py-1 text-[11px] font-semibold transition-all ${
+                      isSelected
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                    }`}
+                  >
+                    {mode === 'high-side' ? 'High-Side (f_RF + f_IF)' : 'Low-Side (f_RF − f_IF)'}
+                  </button>
+                );
+              })}
             </div>
             <ControlSlider
               label="Target IF Frequency (f_IF)"
@@ -670,21 +678,25 @@ export function AmSuperhetReceiverPanel({
       case 5:
         return (
           <div className="space-y-3">
-            <div className="grid grid-cols-3 gap-1 rounded bg-slate-100 p-0.5">
-              {(['butterworth', 'chebyshev', 'ideal'] as SuperhetFilterType[]).map((ft) => (
-                <button
-                  key={ft}
-                  type="button"
-                  onClick={() => patch({ ifFilterType: ft })}
-                  className={`rounded px-2 py-1 text-[11px] font-medium capitalize ${
-                    params.ifFilterType === ft
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {ft}
-                </button>
-              ))}
+            <div className="grid grid-cols-3 gap-1 rounded border border-slate-200 bg-slate-100 p-0.5">
+              {(['butterworth', 'chebyshev', 'ideal'] as SuperhetFilterType[]).map((ft) => {
+                const isSelected = params.ifFilterType === ft;
+                return (
+                  <button
+                    key={ft}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => patch({ ifFilterType: ft })}
+                    className={`rounded px-2 py-1 text-[11px] font-semibold capitalize transition-all ${
+                      isSelected
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                    }`}
+                  >
+                    {ft}
+                  </button>
+                );
+              })}
             </div>
             <ControlSlider
               label="IF Filter Center (f_IF)"
@@ -786,21 +798,25 @@ export function AmSuperhetReceiverPanel({
       case 7:
         return (
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-1 rounded bg-slate-100 p-0.5">
-              {(['envelope', 'coherent'] as SuperhetAmDetectorType[]).map((det) => (
-                <button
-                  key={det}
-                  type="button"
-                  onClick={() => patch({ amDetectorType: det })}
-                  className={`rounded px-2 py-1 text-[11px] font-medium capitalize ${
-                    params.amDetectorType === det
-                      ? 'bg-white text-blue-700 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {det === 'envelope' ? 'Envelope Detector' : 'Coherent Product'}
-                </button>
-              ))}
+            <div className="grid grid-cols-2 gap-1 rounded border border-slate-200 bg-slate-100 p-0.5">
+              {(['envelope', 'coherent'] as SuperhetAmDetectorType[]).map((det) => {
+                const isSelected = params.amDetectorType === det;
+                return (
+                  <button
+                    key={det}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => patch({ amDetectorType: det })}
+                    className={`rounded px-2 py-1 text-[11px] font-semibold capitalize transition-all ${
+                      isSelected
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                    }`}
+                  >
+                    {det === 'envelope' ? 'Envelope Detector' : 'Coherent Product'}
+                  </button>
+                );
+              })}
             </div>
             {params.amDetectorType === 'envelope' && (
               <>
@@ -832,21 +848,25 @@ export function AmSuperhetReceiverPanel({
       case 8:
         return (
           <div className="space-y-3">
-            <div className="grid grid-cols-3 gap-1 rounded bg-slate-100 p-0.5">
-              {(['butterworth', 'chebyshev', 'ideal'] as SuperhetFilterType[]).map((ft) => (
-                <button
-                  key={ft}
-                  type="button"
-                  onClick={() => patch({ basebandLpfType: ft })}
-                  className={`rounded px-2 py-1 text-[11px] font-medium capitalize ${
-                    (params.basebandLpfType ?? 'butterworth') === ft
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {ft}
-                </button>
-              ))}
+            <div className="grid grid-cols-3 gap-1 rounded border border-slate-200 bg-slate-100 p-0.5">
+              {(['butterworth', 'chebyshev', 'ideal'] as SuperhetFilterType[]).map((ft) => {
+                const isSelected = (params.basebandLpfType ?? 'butterworth') === ft;
+                return (
+                  <button
+                    key={ft}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => patch({ basebandLpfType: ft })}
+                    className={`rounded px-2 py-1 text-[11px] font-semibold capitalize transition-all ${
+                      isSelected
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                    }`}
+                  >
+                    {ft}
+                  </button>
+                );
+              })}
             </div>
             <ControlSlider
               label="Baseband LPF Cutoff (f_c,BB)"
@@ -974,23 +994,24 @@ export function AmSuperhetReceiverPanel({
               <button
                 key={st.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setSelectedStage(st.id)}
-                className={`flex flex-col items-start rounded-md border px-2.5 py-2 text-left transition ${
+                className={`flex flex-col items-start rounded-md border px-2.5 py-2 text-left transition-all ${
                   active
-                    ? 'border-blue-600 bg-blue-50 ring-1 ring-blue-600'
-                    : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 hover:bg-slate-100/70'
+                    ? 'border-blue-600 bg-blue-600 text-white shadow-xs ring-2 ring-blue-600/20'
+                    : 'border-slate-200 bg-slate-50/70 hover:border-slate-300 hover:bg-white'
                 }`}
               >
                 <span
                   className={`font-mono text-[10px] font-bold ${
-                    active ? 'text-blue-700' : 'text-slate-500'
+                    active ? 'text-blue-100' : 'text-slate-500'
                   }`}
                 >
                   STAGE {st.id}
                 </span>
                 <span
                   className={`mt-0.5 text-[11px] font-semibold leading-tight ${
-                    active ? 'text-blue-950' : 'text-slate-800'
+                    active ? 'text-white' : 'text-slate-800'
                   }`}
                 >
                   {st.shortTitle}

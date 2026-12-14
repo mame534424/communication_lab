@@ -219,36 +219,39 @@ export function PmFmComparisonPanel({ contextLab }: PmFmComparisonPanelProps) {
             >
               Match βp = βf (kf = kp·fm)
             </button>
-            <div className="flex rounded-md bg-slate-100 p-1 text-xs font-semibold">
+            <div className="flex rounded-md border border-slate-200 bg-slate-100 p-1 text-xs font-semibold gap-1">
               <button
                 type="button"
+                aria-pressed={comparisonMode === 'same-message'}
                 onClick={() => setComparisonMode('same-message')}
-                className={`rounded px-2.5 py-1 transition-colors ${
+                className={`rounded px-2.5 py-1 transition-all ${
                   comparisonMode === 'same-message'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
                 }`}
               >
                 PM vs FM (Same m)
               </button>
               <button
                 type="button"
+                aria-pressed={comparisonMode === 'pm-from-fm'}
                 onClick={() => setComparisonMode('pm-from-fm')}
-                className={`rounded px-2.5 py-1 transition-colors ${
+                className={`rounded px-2.5 py-1 transition-all ${
                   comparisonMode === 'pm-from-fm'
-                    ? 'bg-white text-blue-700 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
                 }`}
               >
                 PM(m) ≡ FM(dm/dt)
               </button>
               <button
                 type="button"
+                aria-pressed={comparisonMode === 'fm-from-pm'}
                 onClick={() => setComparisonMode('fm-from-pm')}
-                className={`rounded px-2.5 py-1 transition-colors ${
+                className={`rounded px-2.5 py-1 transition-all ${
                   comparisonMode === 'fm-from-pm'
-                    ? 'bg-white text-emerald-700 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
                 }`}
               >
                 FM(m) ≡ PM(∫m)

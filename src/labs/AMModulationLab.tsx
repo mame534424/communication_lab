@@ -7,7 +7,10 @@ import { ChannelAnalysisPanel } from '../components/ChannelAnalysisPanel';
 import { ChannelControlsCard } from '../components/ChannelControlsCard';
 import { ControlSlider } from '../components/ControlSlider';
 import { CtSignalControls } from '../components/CtSignalControls';
-import { LabEducationalPanel } from '../components/LabEducationalPanel';
+import {
+  GuidedExperimentsSidebar,
+  type SidebarExperimentItem,
+} from '../components/GuidedExperimentsSidebar';
 import {
   AudioSourceControls,
   InputSourceSelector,
@@ -18,6 +21,7 @@ import { MultimediaPerformanceSection } from '../components/MultimediaSuperhetPa
 import { PerformanceAnalysisPanel } from '../components/PerformanceAnalysisPanel';
 import { PlotlyChart } from '../components/PlotlyChart';
 import { TestReportPanel } from '../components/TestReportPanel';
+import { TwoStageSplitGrid } from '../components/TwoStageSplitGrid';
 import { simulateAM } from '../dsp/am';
 import { createNotTestedAmReport, runAmLabTestSuite } from '../dsp/amTests';
 import {
@@ -58,7 +62,14 @@ import { createWavBlobFromMono, createWavBlobFromStereo } from '../dsp/webAudio'
 
 export type AMInputSource = LabInputSource;
 
-type AmStageTab = 'tx' | 'sampling' | 'channel' | 'receiver' | 'performance' | 'tests';
+type AmStageTab =
+  | 'tx'
+  | 'sampling'
+  | 'channel'
+  | 'receiver'
+  | 'performance'
+  | 'tests'
+  | 'theory';
 
 export const DEFAULT_AM_PARAMS: AMParams = {
   messageWaveform: 'sinusoid',
@@ -221,6 +232,7 @@ export function AMModulationLab() {
     createAmSuperhetDefaults('math')
   );
   const [activeStageTab, setActiveStageTab] = useState<AmStageTab>('tx');
+  const [activeExpId, setActiveExpId] = useState<string | null>(null);
   const [samplingDemoRateHz, setSamplingDemoRateHz] = useState(1600);
 
   // Transmitter Plot Overlays
@@ -924,181 +936,211 @@ export function AMModulationLab() {
 
   const shMetrics = superhetResult.metrics;
 
+  const amExperiments: SidebarExperimentItem[] = [
+    {
+      id: 'exp-am-1',
+      title: '1. Over-modulation (μ = 1.50): Diode Envelope vs. Coherent',
+      objective:
+        'Set μ = 1.50 (150%), open Stage 7 in the 9-Stage Superheterodyne Receiver, and switch between Diode-RC Envelope and Coherent Product detection.',
+      expectedObservation:
+        'The Diode-RC envelope detector distorts during carrier phase reversals, while Coherent Product detection faithfully recovers m(t).',
+      apply: () => {
+        setActiveExpId('exp-am-1');
+        setInputSource('math');
+        const sh = createAmSuperhetDefaults('math');
+        setParams({
+          ...DEFAULT_AM_PARAMS,
+          messageAmplitude: 3.0,
+          carrierAmplitude: 2.0,
+          modulationIndex: 1.5,
+          linkModulationIndex: true,
+        });
+        setSuperhetParams({
+          ...sh,
+          amModIndex: 1.5,
+          amDetectorType: 'envelope',
+          useDiodeRcEnvelope: true,
+        });
+        setActiveStageTab('receiver');
+      },
+    },
+    {
+      id: 'exp-am-2',
+      title: '2. Full-Duration Audio AM Through Multi-Noise Channel',
+      objective:
+        'Switch to Audio Input with AWGN + Impulse noise enabled and listen to Original vs. Superheterodyne Recovered WAV players.',
+      expectedObservation:
+        'The entire audio clip plays end-to-end with zero 2-second cap, exhibiting realistic channel noise and IF/LPF noise suppression.',
+      apply: () => {
+        setActiveExpId('exp-am-2');
+        handleSelectInputSource('audio');
+        setSuperhetParams((p) => ({
+          ...p,
+          channelMode: 'impaired',
+          noiseEnabled: true,
+          channelSnrDb: 14,
+          impulseNoiseEnabled: true,
+          impulseAmplitude: 0.9,
+          impulseRatePerSec: 12,
+        }));
+        setActiveStageTab('receiver');
+      },
+    },
+    {
+      id: 'exp-am-3',
+      title: '3. Full-Sequence Video AM Frame Reconstruction',
+      objective:
+        'Switch to Video Input and step or play the synchronized Original vs. Superheterodyne Recovered video canvases.',
+      expectedObservation:
+        'Every frame is modulated, propagated, demodulated, and played back in order at matching FPS with PSNR and SSIM telemetry.',
+      apply: () => {
+        setActiveExpId('exp-am-3');
+        handleSelectInputSource('video');
+        setSuperhetParams((p) => ({
+          ...p,
+          channelMode: 'impaired',
+          noiseEnabled: true,
+          channelSnrDb: 26,
+        }));
+        setActiveStageTab('receiver');
+      },
+    },
+  ];
+
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-3">
       {/* Header & Regime Telemetry */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-slate-200 bg-white px-5 py-4">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-blue-700">
-            <Radio className="h-3.5 w-3.5" />
-            <span>End-to-End Communication Systems Simulator · Conventional AM (DSB-FC)</span>
+      <div className="shrink-0 rounded-lg border border-slate-200 bg-white px-4 py-3 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-blue-700">
+              <Radio className="h-3.5 w-3.5" />
+              <span>End-to-End Communication Systems Simulator · Conventional AM (DSB-FC)</span>
+            </div>
+            <h1 className="mt-0.5 text-lg font-bold text-slate-900">
+              AM Modulation, Multi-Noise Channel &amp; 9-Stage Superheterodyne Lab
+            </h1>
+            <p className="mt-0.5 text-xs text-slate-600">
+              Complete 3-stage conventional amplitude modulation architecture: AM Transmitter (math, full-duration audio,
+              or full-sequence video) → Multi-Noise Communication Channel → Interactive 9-Stage Superheterodyne Receiver.
+            </p>
           </div>
-          <h1 className="mt-0.5 text-xl font-bold text-slate-900">
-            AM Modulation, Multi-Noise Channel &amp; 9-Stage Superheterodyne Lab
-          </h1>
-          <p className="mt-0.5 text-xs text-slate-600">
-            Complete 3-stage conventional amplitude modulation architecture: AM Transmitter (math, full-duration audio,
-            or full-sequence video) → Multi-Noise Communication Channel → Interactive 9-Stage Superheterodyne Receiver.
-          </p>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div
-            className={`rounded-md border px-3 py-1.5 text-xs font-medium tabular-nums ${
-              metrics.modulationRegime === 'Over-modulated'
-                ? 'border-rose-200 bg-rose-50 text-rose-900'
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div
+              className={`rounded-md border px-3 py-1.5 text-xs font-medium tabular-nums ${
+                metrics.modulationRegime === 'Over-modulated'
+                  ? 'border-rose-200 bg-rose-50 text-rose-900'
+                  : metrics.modulationRegime === 'Critical (100%)'
+                    ? 'border-blue-200 bg-blue-50 text-blue-900'
+                    : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              }`}
+            >
+              {metrics.modulationRegime === 'Over-modulated'
+                ? `▲ Over-modulated (μ = ${effectiveMu.toFixed(2)} · ${(effectiveMu * 100).toFixed(0)}%)`
                 : metrics.modulationRegime === 'Critical (100%)'
-                  ? 'border-blue-200 bg-blue-50 text-blue-900'
-                  : 'border-emerald-200 bg-emerald-50 text-emerald-800'
-            }`}
-          >
-            {metrics.modulationRegime === 'Over-modulated'
-              ? `▲ Over-modulated (μ = ${effectiveMu.toFixed(2)} · ${(effectiveMu * 100).toFixed(0)}%)`
-              : metrics.modulationRegime === 'Critical (100%)'
-                ? `● Critical 100% (μ = ${effectiveMu.toFixed(2)})`
-                : `● Under-modulated (μ = ${effectiveMu.toFixed(2)} · ${(effectiveMu * 100).toFixed(0)}%)`}
+                  ? `● Critical 100% (μ = ${effectiveMu.toFixed(2)})`
+                  : `● Under-modulated (μ = ${effectiveMu.toFixed(2)} · ${(effectiveMu * 100).toFixed(0)}%)`}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveExpId(null);
+                setInputSource('math');
+                setParams(DEFAULT_AM_PARAMS);
+                setSuperhetParams(createAmSuperhetDefaults('math'));
+              }}
+              className="flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset Defaults
+            </button>
+          </div>
+        </div>
+
+        {/* Input Source + Modulation Depth Quick Regimes + Explicit 3-Stage Pipeline Tabs */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 pt-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-slate-700">
+              Input Source:
+            </span>
+            <InputSourceSelector
+              value={inputSource}
+              onChange={handleSelectInputSource}
+              compact
+            />
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setInputSource('math');
-              setParams(DEFAULT_AM_PARAMS);
-              setSuperhetParams(createAmSuperhetDefaults('math'));
-            }}
-            className="flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Reset Defaults
-          </button>
-        </div>
-      </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-semibold text-slate-700">AM Regimes:</span>
+            <button
+              type="button"
+              onClick={() => handleMuChange(0.5)}
+              className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+                Math.abs(effectiveMu - 0.5) < 0.05
+                  ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              Under (μ=0.50 / 50%)
+            </button>
+            <button
+              type="button"
+              onClick={() => handleMuChange(1.0)}
+              className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+                Math.abs(effectiveMu - 1.0) < 0.04
+                  ? 'border-blue-600 bg-blue-600 text-white shadow-xs'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              Critical (μ=1.00 / 100%)
+            </button>
+            <button
+              type="button"
+              onClick={() => handleMuChange(1.5)}
+              className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+                effectiveMu > 1.05
+                  ? 'border-rose-600 bg-rose-600 text-white shadow-xs'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              Over (μ=1.50 / 150%)
+            </button>
+          </div>
 
-      {/* Input Source + Modulation Depth Quick Regimes + Explicit 3-Stage Pipeline Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-5 py-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold text-slate-700 mr-1">
-            Input Source:
-          </span>
-          <InputSourceSelector
-            value={inputSource}
-            onChange={handleSelectInputSource}
-            compact
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold text-slate-700">AM Regimes:</span>
-          <button
-            type="button"
-            onClick={() => handleMuChange(0.5)}
-            className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
-              Math.abs(effectiveMu - 0.5) < 0.05
-                ? 'border-blue-600 bg-blue-50 text-blue-800'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            Under (μ=0.50 / 50%)
-          </button>
-          <button
-            type="button"
-            onClick={() => handleMuChange(1.0)}
-            className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
-              Math.abs(effectiveMu - 1.0) < 0.04
-                ? 'border-blue-600 bg-blue-50 text-blue-800'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            Critical (μ=1.00 / 100%)
-          </button>
-          <button
-            type="button"
-            onClick={() => handleMuChange(1.5)}
-            className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
-              effectiveMu > 1.05
-                ? 'border-rose-600 bg-rose-50 text-rose-800'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            Over (μ=1.50 / 150%)
-          </button>
-        </div>
-
-        {/* 3-Stage Architecture Navigation */}
-        <div className="flex flex-wrap items-center gap-1 rounded-md bg-slate-100 p-1">
-          <button
-            type="button"
-            onClick={() => setActiveStageTab('tx')}
-            className={`rounded px-3 py-1 text-xs font-medium whitespace-nowrap ${
-              activeStageTab === 'tx'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            1. AM Transmitter
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveStageTab('sampling')}
-            className={`rounded px-3 py-1 text-xs font-medium whitespace-nowrap ${
-              activeStageTab === 'sampling'
-                ? 'bg-white text-blue-700 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Sampling &amp; Aliasing
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveStageTab('channel')}
-            className={`rounded px-3 py-1 text-xs font-medium whitespace-nowrap ${
-              activeStageTab === 'channel'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            2. Communication Channel
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveStageTab('receiver')}
-            className={`rounded px-3 py-1 text-xs font-medium whitespace-nowrap ${
-              activeStageTab === 'receiver'
-                ? 'bg-white text-blue-700 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            3. 9-Stage Superhet Receiver
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveStageTab('performance')}
-            className={`rounded px-3 py-1 text-xs font-medium whitespace-nowrap ${
-              activeStageTab === 'performance'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Performance Analysis
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveStageTab('tests')}
-            className={`rounded px-3 py-1 text-xs font-medium whitespace-nowrap ${
-              activeStageTab === 'tests'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Test Suite ({testRows.length})
-          </button>
+          {/* 3-Stage Architecture Navigation */}
+          <div className="flex flex-wrap items-center gap-1 rounded-md border border-slate-200 bg-slate-100 p-0.5">
+            {[
+              { id: 'tx', label: '1. AM Transmitter' },
+              { id: 'sampling', label: 'Sampling & Aliasing' },
+              { id: 'channel', label: '2. Communication Channel' },
+              { id: 'receiver', label: '3. 9-Stage Superhet Receiver' },
+              { id: 'performance', label: 'Performance Analysis' },
+              { id: 'tests', label: `Test Suite (${testRows.length})` },
+              { id: 'theory', label: 'Theory & Equations' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveStageTab(tab.id as AmStageTab)}
+                className={`rounded px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  activeStageTab === tab.id
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
       {/* Main Split Console */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <TwoStageSplitGrid>
         {/* Left Controls Sidebar */}
-        <aside className="space-y-5 rounded-lg border border-slate-200 bg-white p-5 lg:col-span-4">
+        <aside className="space-y-5 rounded-lg border border-slate-200 bg-white p-4 sm:p-5 lg:col-span-4 lg:h-full lg:overflow-y-auto lab-scroll pb-6">
           {/* Source Controls */}
           {inputSource === 'math' && (
             <div className="space-y-3">
@@ -1106,14 +1148,14 @@ export function AMModulationLab() {
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Mathematical Message m(t)
                 </span>
-                <div className="flex items-center gap-1 rounded bg-slate-100 p-0.5">
+                <div className="flex items-center gap-1 rounded border border-slate-200 bg-slate-100 p-0.5">
                   <button
                     type="button"
                     onClick={() => setMathMode('classic')}
-                    className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                    className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors ${
                       mathMode === 'classic'
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                     }`}
                   >
                     Preset (3)
@@ -1121,10 +1163,10 @@ export function AMModulationLab() {
                   <button
                     type="button"
                     onClick={() => setMathMode('ct')}
-                    className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                    className={`rounded px-2 py-0.5 text-[11px] font-semibold transition-colors ${
                       mathMode === 'ct'
-                        ? 'bg-white text-blue-700 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                     }`}
                   >
                     All CT &amp; Expr
@@ -1134,7 +1176,7 @@ export function AMModulationLab() {
 
               {mathMode === 'classic' ? (
                 <>
-                  <div className="grid grid-cols-3 gap-1 rounded bg-slate-100 p-0.5">
+                  <div className="grid grid-cols-3 gap-1 rounded border border-slate-200 bg-slate-100 p-0.5">
                     {(['sinusoid', 'triangle', 'square'] as const).map((wf) => (
                       <button
                         key={wf}
@@ -1142,10 +1184,10 @@ export function AMModulationLab() {
                         onClick={() =>
                           setParams((p) => ({ ...p, messageWaveform: wf }))
                         }
-                        className={`rounded px-2 py-0.5 text-[11px] font-medium capitalize ${
+                        className={`rounded px-2 py-1 text-[11px] font-semibold capitalize transition-colors ${
                           params.messageWaveform === wf
-                            ? 'bg-white text-slate-900 shadow-xs'
-                            : 'text-slate-600 hover:text-slate-900'
+                            ? 'bg-blue-600 text-white shadow-xs'
+                            : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                         }`}
                       >
                         {wf === 'sinusoid' ? 'Sine' : wf}
@@ -1459,16 +1501,16 @@ export function AMModulationLab() {
               decimals={0}
               onChange={(v) => setParams((p) => ({ ...p, samplingRate: v }))}
             />
-            <div className="grid grid-cols-2 gap-1 rounded-md bg-slate-100 p-1">
+            <div className="grid grid-cols-2 gap-1 rounded-md border border-slate-200 bg-slate-100 p-0.5">
               {(['hann', 'rectangular'] as WindowType[]).map((w) => (
                 <button
                   key={w}
                   type="button"
                   onClick={() => setParams((p) => ({ ...p, windowType: w }))}
-                  className={`rounded px-2 py-1 text-xs font-medium capitalize ${
+                  className={`rounded px-2 py-1 text-xs font-semibold capitalize transition-colors ${
                     params.windowType === w
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                   }`}
                 >
                   {w} FFT
@@ -1476,10 +1518,20 @@ export function AMModulationLab() {
               ))}
             </div>
           </div>
+
+          <GuidedExperimentsSidebar
+            experiments={amExperiments}
+            activeId={activeExpId}
+            onSelect={(exp) => {
+              setActiveExpId(exp.id);
+              exp.apply();
+            }}
+            accent="blue"
+          />
         </aside>
 
         {/* Right Visualization Workspace */}
-        <div className="space-y-5 lg:col-span-8">
+        <section className="min-w-0 space-y-5 lg:col-span-8 lg:h-full lg:overflow-y-auto lab-scroll lg:pr-1 pb-6">
           {!metrics.nyquistCarrierValid && activeStageTab !== 'sampling' && (
             <div className="rounded-md border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
               ▲ Sampling warning: f<sub>s</sub> ({effectiveParams.samplingRate} Hz) should exceed
@@ -1568,14 +1620,14 @@ export function AMModulationLab() {
                   P<sub>sb</sub> = {metrics.sidebandPowerW.toFixed(2)} W ·
                   η = {metrics.powerEfficiencyPct.toFixed(2)}%
                 </div>
-                <div className="flex items-center gap-1 rounded-md bg-slate-100 p-0.5">
+                <div className="flex items-center gap-1 rounded-md border border-slate-200 bg-slate-100 p-0.5">
                   <button
                     type="button"
                     onClick={() => setSpectrumScale('linear')}
-                    className={`rounded px-2.5 py-1 text-xs font-medium ${
+                    className={`rounded px-2.5 py-1 text-xs font-semibold transition-colors ${
                       spectrumScale === 'linear'
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                     }`}
                   >
                     Linear (V)
@@ -1583,10 +1635,10 @@ export function AMModulationLab() {
                   <button
                     type="button"
                     onClick={() => setSpectrumScale('db')}
-                    className={`rounded px-2.5 py-1 text-xs font-medium ${
+                    className={`rounded px-2.5 py-1 text-xs font-semibold transition-colors ${
                       spectrumScale === 'db'
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                     }`}
                   >
                     Log (dBV)
@@ -1834,6 +1886,119 @@ export function AMModulationLab() {
             </div>
           )}
 
+          {/* THEORY & EQUATIONS */}
+          {activeStageTab === 'theory' && (
+            <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-5">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Conventional AM (DSB-FC) &amp; Superheterodyne Receiver Theory
+                </h2>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                  In Conventional Amplitude Modulation, the transmitter generates s(t) = Ac[1 + μ·m_n(t)]cos(2πfct). After propagating through an impaired multi-noise channel (Thermal kTB, AWGN, Impulse bursts, Narrowband interference, bandwidth limiting, and fading), the 9-stage Superheterodyne receiver selects the RF channel, amplifies via a low-noise LNA, downconverts with an LO/Mixer to a fixed Intermediate Frequency (IF), filters adjacent stations, and recovers m(t) via Envelope or Coherent detection.
+                </p>
+              </div>
+
+              <div className="space-y-2.5">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Core Mathematical Formulation
+                </h3>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                  {[
+                    {
+                      label: 'Conventional AM Transmitter & Sidebands',
+                      formula:
+                        's(t) = Ac [1 + μ·m_n(t)] cos(2πfc t)   |   BAM = 2W   |   Pt = Pc (1 + μ²·P_mn)',
+                      description:
+                        'Modulation index μ = Am/Ac (or depth 100·μ%). Envelope distortion occurs above μ = 1.0 (100%).',
+                    },
+                    {
+                      label: 'Multi-Source Channel & Thermal Floor',
+                      formula:
+                        'N_thermal = k·T·B   |   r(t) = H_ch{s(t)} + n_thermal(t) + n_awgn(t) + n_imp(t) + i_nb(t)',
+                      description:
+                        'Combines Boltzmann thermal noise, calibrated AWGN, random impulse bursts, and narrowband interference.',
+                    },
+                    {
+                      label: 'Superheterodyne Mixing & Friis NF',
+                      formula:
+                        'f_LO = f_RF ± f_IF   |   f_image = f_RF ± 2f_IF   |   F_tot = F1 + (F2−1)/G1 + (F3−1)/(G1 G2) + …',
+                      description:
+                        'RF preselector suppresses f_image before mixing; narrow IF filter rejects adjacent-channel interferers.',
+                    },
+                  ].map((eq) => (
+                    <div
+                      key={eq.label}
+                      className="rounded-md border border-slate-200 bg-slate-50/70 p-3.5"
+                    >
+                      <div className="text-xs font-semibold text-slate-700">{eq.label}</div>
+                      <div className="mt-1.5 font-mono text-xs font-semibold text-slate-900 break-words">
+                        {eq.formula}
+                      </div>
+                      <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600">
+                        {eq.description}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+                <div className="space-y-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    Parameter Meanings &amp; Units
+                  </h3>
+                  <div className="divide-y divide-slate-200 rounded-md border border-slate-200">
+                    {[
+                      {
+                        name: 'Modulation Index (μ) / Depth (%)',
+                        unit: '— / %',
+                        role: 'Controls AM envelope depth; μ > 1 causes envelope phase reversal distortion.',
+                      },
+                      {
+                        name: 'Thermal Noise (k·T·B) & AWGN',
+                        unit: 'K / Hz / dB',
+                        role: 'Models physical front-end thermal floor alongside broadband Gaussian channel noise.',
+                      },
+                      {
+                        name: '9-Stage Superheterodyne Plan',
+                        unit: 'Hz / dB',
+                        role: 'Click Stages 1–9 in the Receiver tab to adjust RF/IF filters, LO injection, LNA NF, Diode-RC/Coherent detector, and Stage 9 Audio Gain.',
+                      },
+                    ].map((p) => (
+                      <div key={p.name} className="px-3.5 py-2.5 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-900">{p.name}</span>
+                          <span className="font-mono text-[11px] text-slate-500">{p.unit}</span>
+                        </div>
+                        <p className="mt-0.5 text-slate-600">{p.role}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    Quick Simulator Workflow
+                  </h3>
+                  <ol className="space-y-2 rounded-md border border-slate-200 bg-slate-50/70 p-4 text-xs text-slate-700">
+                    <li className="leading-relaxed">
+                      <span className="mr-1.5 font-mono font-semibold text-slate-900">1.</span>
+                      Select Mathematical Signal (including Continuous-Time &amp; Custom Expressions), Full-Duration Audio, or Full-Sequence Video.
+                    </li>
+                    <li className="leading-relaxed">
+                      <span className="mr-1.5 font-mono font-semibold text-slate-900">2.</span>
+                      Configure Stage 1 (AM Transmitter μ / Ac / fc), Stage 2 (Thermal / AWGN / Impulse / Narrowband Channel), and click Stages 1–9 in Stage 3 (Superheterodyne Receiver).
+                    </li>
+                    <li className="leading-relaxed">
+                      <span className="mr-1.5 font-mono font-semibold text-slate-900">3.</span>
+                      Open Performance Analysis for SNR/MSE/Friis NF/audio-video fidelity metrics, or run the automated Test Suite.
+                    </li>
+                  </ol>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Compact Telemetry Strip */}
           <div className="rounded-lg border border-slate-200 bg-white p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -1900,120 +2065,8 @@ export function AMModulationLab() {
               </div>
             </div>
           </div>
-        </div>
-      </div>
-
-      {/* Educational Theory & Guided Experiments */}
-      <LabEducationalPanel
-        title="Conventional AM (DSB-FC) & Superheterodyne Receiver Theory"
-        summary="In Conventional Amplitude Modulation, the transmitter generates s(t) = Ac[1 + μ·m_n(t)]cos(2πfct). After propagating through an impaired multi-noise channel (Thermal kTB, AWGN, Impulse bursts, Narrowband interference, bandwidth limiting, and fading), the 9-stage Superheterodyne receiver selects the RF channel, amplifies via a low-noise LNA, downconverts with an LO/Mixer to a fixed Intermediate Frequency (IF), filters adjacent stations, and recovers m(t) via Envelope or Coherent detection."
-        equations={[
-          {
-            label: 'Conventional AM Transmitter & Sidebands',
-            formula:
-              's(t) = Ac [1 + μ·m_n(t)] cos(2πfc t)   |   BAM = 2W   |   Pt = Pc (1 + μ²·P_mn)',
-            description:
-              'Modulation index μ = Am/Ac (or depth 100·μ%). Envelope distortion occurs above μ = 1.0 (100%).',
-          },
-          {
-            label: 'Multi-Source Channel & Thermal Floor',
-            formula:
-              'N_thermal = k·T·B   |   r(t) = H_ch{s(t)} + n_thermal(t) + n_awgn(t) + n_imp(t) + i_nb(t)',
-            description:
-              'Combines Boltzmann thermal noise, calibrated AWGN, random impulse bursts, and narrowband interference.',
-          },
-          {
-            label: 'Superheterodyne Mixing & Friis NF',
-            formula:
-              'f_LO = f_RF ± f_IF   |   f_image = f_RF ± 2f_IF   |   F_tot = F1 + (F2−1)/G1 + (F3−1)/(G1 G2) + …',
-            description:
-              'RF preselector suppresses f_image before mixing; narrow IF filter rejects adjacent-channel interferers.',
-          },
-        ]}
-        parameterNotes={[
-          {
-            name: 'Modulation Index (μ) / Depth (%)',
-            unit: '— / %',
-            role: 'Controls AM envelope depth; μ > 1 causes envelope phase reversal distortion.',
-          },
-          {
-            name: 'Thermal Noise (k·T·B) & AWGN',
-            unit: 'K / Hz / dB',
-            role: 'Models physical front-end thermal floor alongside broadband Gaussian channel noise.',
-          },
-          {
-            name: '9-Stage Superheterodyne Plan',
-            unit: 'Hz / dB',
-            role: 'Click Stages 1–9 in the Receiver tab to adjust RF/IF filters, LO injection, LNA NF, Diode-RC/Coherent detector, and Stage 9 Audio Gain.',
-          },
-        ]}
-        experiments={[
-          {
-            title: '1. Over-modulation (μ = 1.50): Diode Envelope vs. Coherent',
-            goal: 'Set μ = 1.50 (150%), open Stage 7 in the 9-Stage Superheterodyne Receiver, and switch between Diode-RC Envelope and Coherent Product detection.',
-            expectedObservation:
-              'The Diode-RC envelope detector distorts during carrier phase reversals, while Coherent Product detection faithfully recovers m(t).',
-            onApply: () => {
-              setInputSource('math');
-              const sh = createAmSuperhetDefaults('math');
-              setParams({
-                ...DEFAULT_AM_PARAMS,
-                messageAmplitude: 3.0,
-                carrierAmplitude: 2.0,
-                modulationIndex: 1.5,
-                linkModulationIndex: true,
-              });
-              setSuperhetParams({
-                ...sh,
-                amModIndex: 1.5,
-                amDetectorType: 'envelope',
-                useDiodeRcEnvelope: true,
-              });
-              setActiveStageTab('receiver');
-            },
-          },
-          {
-            title: '2. Full-Duration Audio AM Through Multi-Noise Channel',
-            goal: 'Switch to Audio Input with AWGN + Impulse noise enabled and listen to Original vs. Superheterodyne Recovered WAV players.',
-            expectedObservation:
-              'The entire audio clip plays end-to-end with zero 2-second cap, exhibiting realistic channel noise and IF/LPF noise suppression.',
-            onApply: () => {
-              handleSelectInputSource('audio');
-              setSuperhetParams((p) => ({
-                ...p,
-                channelMode: 'impaired',
-                noiseEnabled: true,
-                channelSnrDb: 14,
-                impulseNoiseEnabled: true,
-                impulseAmplitude: 0.9,
-                impulseRatePerSec: 12,
-              }));
-              setActiveStageTab('receiver');
-            },
-          },
-          {
-            title: '3. Full-Sequence Video AM Frame Reconstruction',
-            goal: 'Switch to Video Input and step or play the synchronized Original vs. Superheterodyne Recovered video canvases.',
-            expectedObservation:
-              'Every frame is modulated, propagated, demodulated, and played back in order at matching FPS with PSNR and SSIM telemetry.',
-            onApply: () => {
-              handleSelectInputSource('video');
-              setSuperhetParams((p) => ({
-                ...p,
-                channelMode: 'impaired',
-                noiseEnabled: true,
-                channelSnrDb: 26,
-              }));
-              setActiveStageTab('receiver');
-            },
-          },
-        ]}
-        helpSteps={[
-          'Select Mathematical Signal (including Continuous-Time & Custom Expressions), Full-Duration Audio, or Full-Sequence Video.',
-          'Configure Stage 1 (AM Transmitter μ / Ac / fc), Stage 2 (Thermal / AWGN / Impulse / Narrowband Channel), and click Stages 1–9 in Stage 3 (Superheterodyne Receiver).',
-          'Open Performance Analysis for SNR/MSE/Friis NF/audio-video fidelity metrics, or run the automated Test Suite.',
-        ]}
-      />
+        </section>
+      </TwoStageSplitGrid>
     </div>
   );
 }

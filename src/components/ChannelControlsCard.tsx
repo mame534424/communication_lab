@@ -127,14 +127,14 @@ export function ChannelControlsCard({
         <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
           Channel Model
         </span>
-        <div className="inline-flex rounded-md border border-slate-200 bg-white p-0.5">
+        <div className="inline-flex rounded-md border border-slate-200 bg-slate-100 p-0.5">
           <button
             type="button"
             onClick={() => onChannelModeChange('ideal')}
             className={`whitespace-nowrap rounded px-2.5 py-1 text-[11px] font-medium transition ${
               isIdeal
-                ? 'bg-slate-900 text-white'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
             }`}
           >
             Ideal Channel
@@ -144,8 +144,8 @@ export function ChannelControlsCard({
             onClick={() => onChannelModeChange('impaired')}
             className={`whitespace-nowrap rounded px-2.5 py-1 text-[11px] font-medium transition ${
               !isIdeal
-                ? 'bg-blue-600 text-white'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-blue-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
             }`}
           >
             Impaired Channel
@@ -186,14 +186,14 @@ export function ChannelControlsCard({
             {noiseEnabled && (
               <div className="space-y-2">
                 {showMultiNoise && onAwgnModeChange && (
-                  <div className="grid grid-cols-2 gap-1 rounded border border-slate-200 bg-white p-0.5">
+                  <div className="grid grid-cols-2 gap-1 rounded border border-slate-200 bg-slate-100 p-0.5">
                     <button
                       type="button"
                       onClick={() => onAwgnModeChange('snr')}
-                      className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                      className={`rounded px-2 py-1 text-[11px] font-medium transition ${
                         awgnMode === 'snr'
-                          ? 'bg-blue-600 text-white'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-blue-600 text-white shadow-xs'
+                          : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                       }`}
                     >
                       Target SNR (dB)
@@ -201,10 +201,10 @@ export function ChannelControlsCard({
                     <button
                       type="button"
                       onClick={() => onAwgnModeChange('power')}
-                      className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                      className={`rounded px-2 py-1 text-[11px] font-medium transition ${
                         awgnMode === 'power'
-                          ? 'bg-blue-600 text-white'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-blue-600 text-white shadow-xs'
+                          : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                       }`}
                     >
                       Noise Power (W)
