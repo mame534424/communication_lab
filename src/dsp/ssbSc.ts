@@ -107,6 +107,10 @@ export interface SsbScMetrics {
   freqOffsetHz: number;
   shiftedTone1Hz: number;
   shiftedTone2Hz: number | null;
+  effectiveChannelGain?: number;
+  agcAppliedGain?: number;
+  recoveryAmplitudeErrorV?: number;
+  recoveryAmplitudeErrorPct?: number;
 }
 
 export interface SsbScResult {
@@ -136,6 +140,7 @@ export interface SsbScResult {
   productOutput: Float64Array;
   lpfOutput: Float64Array; // ~ (Ac/2)*[m(t)cos(phi) +/- m_hat(t)sin(phi)] (scaled by g*A'c)
   recoveredMessage: Float64Array; // Gain-normalized recovered m_hat(t)
+  agcOutput?: Float64Array; // Channel-gain-compensated received signal when AGC is active
 
   // Spectra
   spectrumMessage: SpectrumResult;
@@ -144,6 +149,9 @@ export interface SsbScResult {
   spectrumLsb: SpectrumResult;
   spectrumTransmitted: SpectrumResult;
   spectrumReceived: SpectrumResult;
+  spectrumLocalOscillator?: SpectrumResult;
+  spectrumProduct?: SpectrumResult;
+  spectrumLpf?: SpectrumResult;
   spectrumRecovered: SpectrumResult;
   filterResponseFreqs: Float64Array;
   filterResponseMag: Float64Array;
@@ -543,6 +551,11 @@ export function simulateSsbSc(params: SsbScParams): SsbScResult {
 
   // Gain normalization: since LPF output has amplitude (Ac/2)*A'c*g, normalize by 2 / (g*Ac*A'c)
   const agcGain = params.agcEnabled === false ? 1 : effGain;
+  const agcAppliedGain = params.agcEnabled === false ? 1 : 1 / Math.max(1e-6, effGain);
+  const agcOutput = new Float64Array(N);
+  for (let n = 0; n < N; n++) {
+    agcOutput[n] = received[n] * agcAppliedGain;
+  }
   const normScale = 2 / Math.max(1e-6, agcGain * Ac * loAmp);
   const recoveredMessage = new Float64Array(N);
   for (let n = 0; n < N; n++) {
@@ -557,6 +570,9 @@ export function simulateSsbSc(params: SsbScParams): SsbScResult {
   const spectrumLsb = computeSpectrum(lsbSignal, fs, params.windowType, targetFft);
   const spectrumTransmitted = params.sideband === 'USB' ? spectrumUsb : spectrumLsb;
   const spectrumReceived = computeSpectrum(received, fs, params.windowType, targetFft);
+  const spectrumLocalOscillator = computeSpectrum(localOscillator, fs, params.windowType, targetFft);
+  const spectrumProduct = computeSpectrum(productOutput, fs, params.windowType, targetFft);
+  const spectrumLpf = computeSpectrum(lpfOutput, fs, params.windowType, targetFft);
   const spectrumRecovered = computeSpectrum(recoveredMessage, fs, params.windowType, targetFft);
 
   // Compute exact frequency response of active bandpass filter on the same single-sided freq axis
@@ -629,14 +645,22 @@ export function simulateSsbSc(params: SsbScParams): SsbScResult {
   let sumErrSq = 0;
   let sumM = 0;
   let sumR = 0;
+  let peakRef = 0;
+  let peakRec = 0;
   for (let n = skip; n < N - skip; n++) {
-    const d = recoveredMessage[n] - message[n];
+    const mVal = message[n];
+    const rVal = recoveredMessage[n];
+    const d = rVal - mVal;
     sumErrSq += d * d;
-    sumM += message[n];
-    sumR += recoveredMessage[n];
+    sumM += mVal;
+    sumR += rVal;
+    if (Math.abs(mVal) > peakRef) peakRef = Math.abs(mVal);
+    if (Math.abs(rVal) > peakRec) peakRec = Math.abs(rVal);
   }
   const mseV2 = sumErrSq / count;
   const rmseV = Math.sqrt(mseV2);
+  const recoveryAmplitudeErrorV = Math.abs(peakRec - peakRef);
+  const recoveryAmplitudeErrorPct = peakRef > 1e-9 ? (recoveryAmplitudeErrorV / peakRef) * 100 : 0;
   const meanM = sumM / count;
   const meanR = sumR / count;
   let cov = 0;
@@ -707,12 +731,16 @@ export function simulateSsbSc(params: SsbScParams): SsbScResult {
     productOutput,
     lpfOutput,
     recoveredMessage,
+    agcOutput,
     spectrumMessage,
     spectrumDsb,
     spectrumUsb,
     spectrumLsb,
     spectrumTransmitted,
     spectrumReceived,
+    spectrumLocalOscillator,
+    spectrumProduct,
+    spectrumLpf,
     spectrumRecovered,
     filterResponseFreqs,
     filterResponseMag,
@@ -749,6 +777,10 @@ export function simulateSsbSc(params: SsbScParams): SsbScResult {
       freqOffsetHz: params.loFreqOffsetHz,
       shiftedTone1Hz,
       shiftedTone2Hz,
+      effectiveChannelGain: effGain,
+      agcAppliedGain,
+      recoveryAmplitudeErrorV,
+      recoveryAmplitudeErrorPct,
     },
   };
 }

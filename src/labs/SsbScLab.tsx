@@ -30,6 +30,7 @@ import {
   type PerformanceExtraMetric,
 } from '../components/PerformanceAnalysisPanel';
 import { PlotlyChart } from '../components/PlotlyChart';
+import { SsbSc3DReceiverPanel } from '../components/ssb3d/SsbSc3DReceiverPanel';
 import { TestReportPanel } from '../components/TestReportPanel';
 import { TwoStageSplitGrid } from '../components/TwoStageSplitGrid';
 import type { PerformanceTableRow } from '../dsp/performance';
@@ -2096,10 +2097,19 @@ export function SsbScLab() {
                 }
               />
 
+              <SsbSc3DReceiverPanel
+                params={effectiveParams}
+                onParamChange={updateParam}
+                result={sim}
+                inputSource={inputSource}
+                audioPlaybackResult={audioPlaybackResult}
+                onNavigateTab={(tab) => setActiveTab(tab)}
+              />
+
               <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-4">
                 <div>
                   <h3 className="text-sm font-semibold text-slate-900">
-                    07. Receiver Systems — SSB Coherent Demodulator &amp; LPF
+                    07. Receiver Systems — SSB Coherent Demodulator &amp; LPF (Summary Plots)
                   </h3>
                   <p className="text-xs text-slate-500">
                     Product detector 2r(t)·c_LO(t), baseband LPF (cutoff {params.lpfCutoffHz} Hz, order {params.lpfOrder}), and {params.agcEnabled === false ? 'uncompensated' : 'AGC-normalized'} recovery.
