@@ -89,6 +89,8 @@ export interface DsbScMetrics {
   theoreticalPhaseScale: number; // cos(phi)
   squaringRecoveredFreqHz: number;
   costasFinalPhaseErrDeg: number;
+  effectiveChannelGain?: number;
+  agcAppliedGain?: number;
 }
 
 export interface DsbScResult {
@@ -105,11 +107,15 @@ export interface DsbScResult {
   productOutput: Float64Array; // 2 * r(t) * c_LO(t)
   lpfOutput: Float64Array; // Unnormalized LPF output: ~ Ac*A'c*g*m(t)*cos(2pi df t + phi)
   recoveredMessage: Float64Array; // Gain-normalized recovered m_hat(t) for direct comparison with m(t)
+  agcOutput?: Float64Array; // Channel-gain-compensated received signal when AGC is active
 
   // Spectra (double-sided & single-sided)
   spectrumMessage: SpectrumResult;
   spectrumTransmitted: SpectrumResult;
   spectrumReceived: SpectrumResult;
+  spectrumLocalOscillator?: SpectrumResult;
+  spectrumProduct?: SpectrumResult;
+  spectrumLpf?: SpectrumResult;
   spectrumRecovered: SpectrumResult;
 
   // Squaring-Loop Carrier Recovery
@@ -309,6 +315,28 @@ export function applySelectableLowPass(
   return butterworthLowPass(signal, fs, cutoffHz, order);
 }
 
+/**
+ * Computes exact |H_LPF(f)| magnitude response of the active DSB-SC LPF
+ * by evaluating the impulse response of applySelectableLowPass.
+ */
+export function computeDsbLpfFrequencyResponse(
+  fs: number,
+  cutoffHz: number,
+  order: number,
+  type: DsbFilterType
+): { freqsHz: number[]; mag: number[] } {
+  const N = 1024;
+  const impulse = new Float64Array(N);
+  impulse[Math.floor(N / 2)] = 1;
+  const h = applySelectableLowPass(impulse, fs, cutoffHz, order, type);
+  const spec = computeSpectrum(h, fs, 'rectangular', 2048);
+  const freqsHz = Array.from(spec.freqsSingle);
+  // Normalize so DC gain = 1.0 (unscaled DFT of impulse)
+  const dcAmp = spec.ampSingle[0] > 1e-12 ? spec.ampSingle[0] : 1;
+  const mag = Array.from(spec.ampSingle, (v) => Math.min(1.15, v / dcAmp));
+  return { freqsHz, mag };
+}
+
 function bandPassFIR(
   signal: Float64Array,
   fs: number,
@@ -475,6 +503,11 @@ export function simulateDsbSc(params: DsbScParams): DsbScResult {
 
   // Gain-normalized recovered message m_hat(t) for direct comparison with m(t)
   const agcGain = params.agcEnabled === false ? 1 : effGain;
+  const agcAppliedGain = params.agcEnabled === false ? 1 : 1 / Math.max(1e-6, effGain);
+  const agcOutput = new Float64Array(N);
+  for (let n = 0; n < N; n++) {
+    agcOutput[n] = received[n] * agcAppliedGain;
+  }
   const gainNorm = Math.max(1e-6, agcGain * Ac * loAmp);
   const recoveredMessage = new Float64Array(N);
   for (let n = 0; n < N; n++) {
@@ -486,6 +519,9 @@ export function simulateDsbSc(params: DsbScParams): DsbScResult {
   const spectrumMessage = computeSpectrum(message, fs, params.windowType, targetFft);
   const spectrumTransmitted = computeSpectrum(transmitted, fs, params.windowType, targetFft);
   const spectrumReceived = computeSpectrum(received, fs, params.windowType, targetFft);
+  const spectrumLocalOscillator = computeSpectrum(localOscillator, fs, params.windowType, targetFft);
+  const spectrumProduct = computeSpectrum(productOutput, fs, params.windowType, targetFft);
+  const spectrumLpf = computeSpectrum(lpfOutput, fs, params.windowType, targetFft);
   const spectrumRecovered = computeSpectrum(recoveredMessage, fs, params.windowType, targetFft);
 
   // Spectral measurements on transmitted DSB-SC
@@ -715,9 +751,13 @@ export function simulateDsbSc(params: DsbScParams): DsbScResult {
     productOutput,
     lpfOutput,
     recoveredMessage,
+    agcOutput,
     spectrumMessage,
     spectrumTransmitted,
     spectrumReceived,
+    spectrumLocalOscillator,
+    spectrumProduct,
+    spectrumLpf,
     spectrumRecovered,
     squaredSignal,
     spectrumSquared,
@@ -759,6 +799,8 @@ export function simulateDsbSc(params: DsbScParams): DsbScResult {
       theoreticalPhaseScale: Math.cos(loPhaseRad),
       squaringRecoveredFreqHz,
       costasFinalPhaseErrDeg: costasPhaseErrorDegTrace[N - 1],
+      effectiveChannelGain: effGain,
+      agcAppliedGain,
     },
   };
 }

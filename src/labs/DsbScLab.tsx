@@ -13,6 +13,7 @@ import { ChannelAnalysisPanel } from '../components/ChannelAnalysisPanel';
 import { ChannelControlsCard } from '../components/ChannelControlsCard';
 import { ControlSlider } from '../components/ControlSlider';
 import { CtSignalControls } from '../components/CtSignalControls';
+import { DsbSc3DReceiverPanel } from '../components/dsb3d/DsbSc3DReceiverPanel';
 import {
   GuidedExperimentsSidebar,
   type SidebarExperimentItem,
@@ -1870,10 +1871,19 @@ export function DsbScLab() {
                 }
               />
 
+              <DsbSc3DReceiverPanel
+                params={params}
+                onParamChange={updateParam}
+                result={sim}
+                inputSource={inputSource}
+                audioPlaybackResult={audioPlaybackResult}
+                onNavigateTab={(tab) => setActiveTab(tab)}
+              />
+
               <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-4">
                 <div>
                   <h3 className="text-sm font-semibold text-slate-900">
-                    07. Receiver Systems — Coherent Product Detection &amp; Low-Pass Filtering
+                    07. Receiver Systems — Coherent Product Detection &amp; Low-Pass Filtering (Summary Plots)
                   </h3>
                   <p className="text-xs text-slate-500">
                     Product mixer 2r(t)·c_LO(t), baseband LPF (cutoff {params.lpfCutoffHz} Hz, order {params.lpfOrder}), and {params.agcEnabled === false ? 'raw uncompensated' : 'AGC-normalized'} recovery.
