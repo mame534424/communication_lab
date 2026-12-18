@@ -34,6 +34,7 @@ import { PlotlyChart } from '../components/PlotlyChart';
 import { PmFmComparisonPanel } from '../components/PmFmComparisonPanel';
 import { TestReportPanel } from '../components/TestReportPanel';
 import { TwoStageSplitGrid } from '../components/TwoStageSplitGrid';
+import { Pm3DReceiverPanel } from '../components/pm3d/Pm3DReceiverPanel';
 import { KNOWN_J0_NULL_BETAS } from '../dsp/angleMod';
 import {
   DEFAULT_CT_MESSAGE_CONFIG,
@@ -2065,6 +2066,17 @@ export function PmLab() {
           {/* Receiver & PLL View */}
           {(viewTab === 'rx' || viewTab === 'all') && (
             <div className="space-y-4">
+              {viewTab === 'rx' && (
+                <Pm3DReceiverPanel
+                  params={effectiveParams}
+                  onParamChange={(key, value) => setParams((p) => ({ ...p, [key]: value }))}
+                  result={sim}
+                  inputSource={inputSource}
+                  audioPlaybackResult={audioPlayback}
+                  onNavigateTab={(tab) => setViewTab(tab)}
+                />
+              )}
+
               <PlotlyChart
                 data={[
                   {

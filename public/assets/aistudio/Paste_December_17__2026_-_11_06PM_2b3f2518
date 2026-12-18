@@ -1,0 +1,818 @@
+# TASK: Add Interactive 3D Receiver Visualizations to the Existing FM and PM Laboratories
+
+I want you to implement realistic, interactive 3D receiver visualizations for BOTH the FM and PM sections of my existing End-to-End Communication Systems Simulator.
+
+**STRICT SCOPE: ONLY THE RECEIVER PARTS OF FM AND PM.**
+
+Do not redesign, rebuild, modify, or replace the transmitter, message generator, modulation process, communication channel, DSP engine, mathematical models, physics, numerical parameters, or any other part of the application.
+
+The purpose is to make the existing FM and PM receiver operations understandable through realistic 3D laboratory equipment, interactive signal flow, and live visualizations.
+
+I already have 3D receiver implementations for DSB-SC and SSB-SC. Inspect those implementations and follow their architectural and visual conventions where appropriate.
+
+---
+
+# 1. STRICT PRESERVATION RULES — READ FIRST
+
+Before implementing anything, inspect the existing project.
+
+Relevant files include:
+
+- `src/labs/FmLab.tsx`
+- `src/labs/PmLab.tsx`
+- `src/dsp/fm.ts`
+- `src/dsp/pm.ts`
+- `src/dsp/angleMod.ts`
+- `src/components/dsb3d/`
+- `src/components/ssb3d/`
+- `src/components/superhet3d/`
+- Existing receiver components, result interfaces, signal arrays, metrics, and state-management logic.
+
+Also inspect the existing DSB-SC and SSB-SC 3D implementations to understand how their 3D scenes connect to real DSP data.
+
+## Absolutely do not change:
+
+1. Existing mathematical formulas.
+2. Existing physics and signal-processing principles.
+3. Existing DSP algorithms or calculations.
+4. Existing numerical values, defaults, parameter ranges, units, or presets.
+5. Existing FM or PM modulation behavior.
+6. Existing channel implementation.
+7. Existing receiver algorithms.
+8. Existing detector selection behavior.
+9. Existing guided experiments.
+10. Existing plots, telemetry, tests, and theory content.
+11. Existing libraries, dependencies, or package versions.
+12. Existing application navigation or unrelated components.
+
+Do not install another 3D library.
+
+Three.js and its TypeScript types are already installed in this project. Reuse the current installation and version.
+
+Do not upgrade, downgrade, replace, or reinstall dependencies.
+
+**The existing DSP implementation must remain the single source of truth.**
+
+The 3D visualizations must consume the actual intermediate signal arrays, simulation results, metrics, and parameters already produced by the FM and PM DSP engines.
+
+Never create fake signals, duplicate the DSP calculations, or invent measurements to make the 3D scene look convincing.
+
+If a signal or measurement is unavailable, do not fabricate it. Display only the information that the existing implementation supports.
+
+---
+
+# 2. IMPLEMENT TWO SEPARATE RECEIVER VISUALIZATIONS
+
+Create two separate 3D receiver experiences:
+
+- FM 3D Receiver Laboratory.
+- PM 3D Receiver Laboratory.
+
+They must remain independent and use their respective existing DSP results.
+
+Do not combine FM and PM into one receiver.
+
+Each visualization must be integrated into its corresponding existing laboratory without affecting other pages.
+
+Use modular, maintainable components. Follow the existing project's folder and component naming conventions after inspecting them.
+
+Suggested organization:
+
+- `src/components/fm3d/`
+- `src/components/pm3d/`
+
+Adapt these names if the project already has a better established convention.
+
+---
+
+# 3. FM RECEIVER — 3D LABORATORY
+
+The FM receiver is especially important because the existing simulator supports FOUR different FM detector topologies.
+
+The visualization must support all four:
+
+1. Slope Detector.
+2. Balanced Frequency Discriminator.
+3. Quadrature Detector.
+4. PLL FM Detector.
+
+Do not simplify the implementation to only one detector.
+
+## A. FM receiver signal flow
+
+Represent the existing receiver as a realistic laboratory system.
+
+The general receiver overview should communicate this signal flow:
+
+Received FM Signal → Amplitude Limiter (when enabled) → Selected FM Detector → Recovered Message
+
+The selected detector must be determined by the existing `activeDetector` state.
+
+The limiter must respect the existing `limiterEnabled` setting.
+
+When the limiter is disabled, the visualization must correctly show that the received signal bypasses it.
+
+Do not invent a new receiver stage or change the existing processing order.
+
+## B. Equipment 1: Received FM Signal
+
+Represent the received FM signal as a realistic RF signal-monitoring instrument.
+
+Show:
+
+- Actual received FM waveform.
+- Actual received spectrum.
+- Carrier frequency.
+- Instantaneous frequency behavior, where available.
+- Frequency deviation, where available.
+- Channel noise and distortion effects reflected in the actual received signal.
+
+Use the existing result arrays:
+
+- `sim.received`
+- `sim.spectrumReceived`
+- `sim.instFreqHz`
+- `sim.freqDeviationHz`
+
+Use the appropriate time and frequency arrays from the existing result.
+
+The visualization must update when the user changes existing FM parameters or channel settings.
+
+## C. Equipment 2: Amplitude Limiter
+
+Represent the amplitude limiter as realistic RF receiver equipment.
+
+Show:
+
+- Received signal entering the limiter.
+- Actual limited signal leaving it.
+- Input and output waveforms.
+- Envelope variation before and after limiting, using existing metrics.
+- Limiter enabled/bypassed state.
+
+Use:
+
+- `sim.received`
+- `sim.limitedSignal`
+- `sim.metrics.envelopeBeforeLimiterVarPct`
+- `sim.metrics.envelopeAfterLimiterVarPct`
+- `params.limiterEnabled`
+
+The visual explanation should communicate that FM information is carried by instantaneous frequency/phase changes, not by the amplitude envelope. The limiter suppresses unwanted amplitude variations before detection.
+
+Do not implement a new limiter.
+
+## D. Equipment 3: FM Detector Selection
+
+This is the main part of the FM 3D receiver.
+
+The existing simulator has four detector topologies. Create four selectable realistic detector configurations.
+
+When the user changes the existing `activeDetector` setting, the 3D receiver must switch to the corresponding detector equipment and signal flow.
+
+Do not add a second detector-selection control if one already exists.
+
+### Detector 1: Slope Detector
+
+Represent a realistic tuned LC slope detector.
+
+Show:
+
+- Received or limited FM signal entering the tuned circuit.
+- Existing slope-filter response.
+- FM-to-AM conversion.
+- Actual recovered output.
+
+Use the existing arrays:
+
+- `sim.slopeFilterFreqs`
+- `sim.slopeFilterMag`
+- `sim.slopeFmToAm`
+- `sim.recoveredSlope`
+
+The visualization should demonstrate that the tuned circuit's sloping frequency response converts frequency variation into amplitude variation, allowing envelope detection to recover the message.
+
+Display the existing filter response and actual signal behavior.
+
+Do not calculate or simulate a new LC response.
+
+### Detector 2: Balanced Frequency Discriminator
+
+Represent a realistic balanced discriminator with two opposed resonant branches.
+
+The equipment should visibly communicate the upper and lower branch structure.
+
+Show:
+
+- Upper branch output.
+- Lower branch output.
+- Differential or combined output.
+- Recovered message.
+
+Use:
+
+- `sim.balancedUpperBranch`
+- `sim.balancedLowerBranch`
+- `sim.balancedCombined`
+- `sim.recoveredBalanced`
+
+The 3D visualization should help students understand that the detector compares two opposed responses and combines their outputs.
+
+Do not invent additional branch signals or change the existing combination mathematics.
+
+### Detector 3: Quadrature Detector
+
+Represent a realistic quadrature FM detector.
+
+Show:
+
+- Input FM signal.
+- Existing quadrature phase-shifted signal.
+- Multiplier output.
+- LPF output.
+- Recovered message.
+
+Use:
+
+- `sim.quadShiftedSignal`
+- `sim.quadMultiplierOut`
+- `sim.quadLpfOut`
+- `sim.recoveredQuadrature`
+
+Make the equipment visually distinguishable from the slope detector and balanced discriminator.
+
+The student should be able to see the signal-processing sequence through the quadrature detector.
+
+Preserve the existing 90-degree phase-shift behavior and all mathematical conventions already implemented.
+
+Do not create a different quadrature detector algorithm.
+
+### Detector 4: PLL FM Detector
+
+Represent a realistic phase-locked-loop FM demodulator.
+
+This detector should be one of the most detailed and visually understandable parts of the FM receiver.
+
+Show the actual PLL structure:
+
+Received/Limited FM Signal → Phase Detector → Loop Filter → VCO / Tracking Carrier → Recovered FM Message
+
+Use the existing arrays:
+
+- `sim.pllPhaseDetectorOut`
+- `sim.pllLoopFilterOutHz`
+- `sim.pllVcoCarrier`
+- `sim.pllTrackingErrorRad`
+- `sim.recoveredPll`
+
+Also display the existing PLL state and measurements:
+
+- PLL locked/unlocked state.
+- Tracking error.
+- Loop filter frequency control.
+- Existing PLL bandwidth and loop parameters.
+
+Use the existing metrics and parameters, including:
+
+- `sim.metrics.pllLocked`
+- `sim.metrics.pllTrackingErrorRadRms`
+- `params.pllBandwidthHz`
+- `params.pllLoopGain`
+- `params.pllTrackingRangeHz`
+
+The visual explanation should show how the PLL tracks the instantaneous phase/frequency of the incoming FM signal and produces the recovered message through the existing loop-filter control.
+
+Do not implement a new PLL.
+
+## E. FM detector switching
+
+The user must be able to switch between the four existing detectors using the existing detector-selection control.
+
+When the selected detector changes:
+
+- Update the 3D equipment.
+- Update the visible signal paths.
+- Update the live waveform and spectrum.
+- Update the detector-specific measurements.
+- Show the correct recovered output.
+- Keep the other existing detector comparison results available through the existing application.
+
+The 3D visualization must never display the PLL output while another detector is selected as the active detector.
+
+Use the actual selected detector result.
+
+---
+
+# 4. PM RECEIVER — 3D LABORATORY
+
+The existing PM receiver has a different architecture from the FM receiver.
+
+Its primary receiver uses:
+
+Amplitude Limiter → Coherent PLL Phase Recovery → Recovered Phase Processing → Recovered Message
+
+The existing implementation also includes an alternative:
+
+Frequency Detector → Integrator → Recovered Message
+
+The visualization must represent both paths accurately.
+
+The PLL remains the primary PM receiver. The alternative frequency-detector/integrator path must be available for comparison and inspection.
+
+## A. PM receiver signal flow
+
+Represent the existing receiver as:
+
+Received PM Signal → Amplitude Limiter (when enabled) → PLL Phase Detector → PLL Loop Filter → Tracked Carrier/Phase → Recovered Message
+
+Also provide the existing alternative comparison path:
+
+Received PM Signal → Frequency Detector → Integrator → Alternative Recovered Message
+
+Do not invent a new PM demodulator.
+
+Do not confuse PM demodulation with the FM receiver's four detector options.
+
+## B. Equipment 1: Received PM Signal
+
+Represent the incoming PM signal using realistic RF laboratory equipment.
+
+Show:
+
+- Actual received PM waveform.
+- Actual received spectrum.
+- Carrier frequency.
+- Instantaneous phase.
+- Phase deviation.
+- Instantaneous frequency, where available.
+- Channel noise and distortion effects.
+
+Use the existing result arrays:
+
+- `sim.received`
+- `sim.spectrumReceived`
+- `sim.instPhaseRad`
+- `sim.phaseDeviationRad`
+- `sim.instFreqHz`
+- `sim.freqDeviationHz`
+
+All values must come from the existing PM simulation.
+
+## C. Equipment 2: Amplitude Limiter
+
+Represent the PM limiter as realistic receiver equipment.
+
+Show:
+
+- Input received signal.
+- Actual limited signal.
+- Before/after waveform comparison.
+- Envelope variation before and after limiting.
+- Existing enabled/bypassed state.
+
+Use:
+
+- `sim.received`
+- `sim.limitedSignal`
+- `sim.metrics.envelopeBeforeLimiterVarPct`
+- `sim.metrics.envelopeAfterLimiterVarPct`
+- `params.limiterEnabled`
+
+The visual explanation should communicate that the limiter suppresses amplitude fluctuations while preserving the phase information used by the PM receiver.
+
+Do not change the existing limiter.
+
+## D. Equipment 3: PLL Phase Detector
+
+Represent the PLL phase detector as a realistic electronic receiver module.
+
+Show:
+
+- Incoming limited PM signal.
+- Tracked carrier/reference signal where available.
+- Actual phase detector output.
+
+Use:
+
+- `sim.pllPhaseDetectorOut`
+- `sim.pllTrackedCarrier`
+
+Display the existing phase tracking behavior.
+
+Do not invent an additional phase detector input signal if the existing result does not expose it separately.
+
+## E. Equipment 4: PLL Loop Filter
+
+Represent the PLL loop filter as realistic electronic equipment.
+
+Show:
+
+- Actual phase detector output.
+- Actual loop-filter output.
+- Existing loop bandwidth and loop gain.
+- Tracking response.
+
+Use:
+
+- `sim.pllLoopFilterOut`
+- `params.pllBandwidthHz`
+- `params.pllLoopGain`
+- `params.pllTrackingRangeHz`
+
+The visual explanation should help students understand how the loop filter processes phase error and controls the tracking process.
+
+Preserve the exact existing PLL design and behavior.
+
+## F. Equipment 5: PLL Tracking / Phase Recovery
+
+Represent the tracked carrier and phase recovery process.
+
+Show:
+
+- Tracked carrier.
+- Recovered tracked phase deviation.
+- Phase tracking error.
+- PLL lock state.
+- Existing tracking measurements.
+
+Use:
+
+- `sim.pllTrackedCarrier`
+- `sim.pllTrackedPhaseDevRad`
+- `sim.metrics.phaseEstimationErrorRadRms`
+- `sim.metrics.pllLocked`
+- `sim.metrics.pllSteadyStatePhaseErrDeg`
+
+Make the relationship between incoming phase variation and tracked phase visually understandable.
+
+Do not create a separate PLL implementation.
+
+## G. Equipment 6: Recovered PM Message
+
+Represent the final PM output using an oscilloscope or signal-monitoring instrument.
+
+Show:
+
+- Original message waveform.
+- PLL recovered message.
+- Both signals on comparable time axes.
+- Reconstruction error.
+- Existing MSE, RMSE, correlation, and recovered SNR.
+
+Use:
+
+- `sim.message`
+- `sim.recoveredMessagePll`
+- `sim.metrics.mseV2`
+- `sim.metrics.rmseV`
+- `sim.metrics.correlation`
+- `sim.metrics.recoveredSnrDb`
+
+Use actual DSP results.
+
+## H. Alternative PM Frequency Detector + Integrator
+
+This path is essential for the existing comparison experiment.
+
+Create a selectable alternative receiver inspection view showing:
+
+Frequency Detector → Integrator → Recovered Message
+
+Use the actual existing arrays:
+
+- `sim.freqDetectorHz`
+- `sim.recoveredMessageFreqIntRaw`
+- `sim.recoveredMessageFreqInt`
+
+Display the comparison between:
+
+- PLL recovered message.
+- Raw frequency-detector/integrator output.
+- Corrected/processed alternative recovered message, as provided by the existing implementation.
+
+The existing guided experiment compares clean PLL phase recovery with DC integration drift.
+
+Make that difference visually understandable.
+
+Do not add a new drift correction or modify the integration algorithm.
+
+Use the existing experiment and result arrays exactly as they are.
+
+---
+
+# 5. MAIN OVERVIEW AND SELECTABLE EQUIPMENT
+
+For both FM and PM, the main receiver overview must display the complete receiver equipment in its correct signal-processing order.
+
+Every equipment module must be:
+
+- Visible in the overview.
+- Clearly labeled.
+- Connected using realistic cables or signal paths.
+- Selectable by clicking.
+- Equipped with a small live waveform or signal display.
+
+When the user selects a module:
+
+1. Open a detailed inspection view.
+2. Enlarge the selected 3D equipment.
+3. Display its actual input and output waveforms.
+4. Display its spectrum or relevant response when available.
+5. Show the actual numerical measurements.
+6. Explain the operation in beginner-friendly language.
+7. Show the relevant mathematical relationship without changing it.
+8. Keep the complete receiver overview accessible.
+9. Provide an obvious way to return to the overview.
+
+The user must be able to explore each receiver stage independently.
+
+---
+
+# 6. REAL-TIME SIGNAL VISUALIZATION
+
+This is a critical requirement for both receivers.
+
+Every stage must have its own actual live signal visualization in the main overview.
+
+Examples:
+
+**FM:**
+- Received FM waveform.
+- Limited waveform.
+- Slope detector output.
+- Balanced upper/lower branch outputs.
+- Quadrature detector intermediate outputs.
+- PLL phase detector output.
+- PLL loop filter output.
+- Recovered message.
+
+**PM:**
+- Received PM waveform.
+- Limited waveform.
+- PLL phase detector output.
+- PLL loop filter output.
+- Tracked carrier/phase.
+- Recovered PM message.
+- Alternative frequency detector and integrator signals.
+
+Do not use one generic waveform repeated across the equipment.
+
+Use the existing simulation time array and corresponding signal arrays.
+
+When parameters, guided experiments, or detector selection change, update the corresponding visualizations automatically.
+
+Do not run additional DSP calculations inside the 3D components.
+
+---
+
+# 7. REALISTIC 3D EQUIPMENT DESIGN
+
+The 3D scene should look like a professional communication systems laboratory.
+
+Avoid simple rectangular blocks, flat circuit diagrams, or ordinary dashboard cards pretending to be equipment.
+
+Use realistic equipment designs:
+
+- RF receiver modules.
+- Tuned circuit instruments.
+- Frequency discriminator equipment.
+- Quadrature detector modules.
+- PLL instruments with visible control sections.
+- Oscilloscopes.
+- Signal monitors.
+- Physical connectors and cables.
+- Small displays, knobs, meters, and status lights.
+
+Use realistic materials, lighting, shadows, depth, and equipment proportions.
+
+Make FM detector equipment visually distinguishable from one another.
+
+Make the PM PLL receiver visually distinguishable from the alternative frequency-detector/integrator path.
+
+The 3D models are educational representations of the existing signal-processing stages. Do not imply that the model performs transistor-level circuit simulation or a different physical implementation.
+
+---
+
+# 8. 3D INTERACTION AND ANIMATION
+
+Provide:
+
+- Orbit camera controls.
+- Zoom.
+- Pan.
+- Equipment selection.
+- Smooth transitions between overview and inspection views.
+- Clear signal-flow direction.
+- Animated signal activity along actual connections.
+- Pause/resume for visual animation only.
+
+Animations must correspond to actual signal data.
+
+Examples:
+
+- Signal activity moving through the receiver.
+- FM instantaneous frequency variations reflected in the visual signal representation.
+- Limiter output reflecting the actual limited waveform.
+- Balanced detector branches displaying their actual different outputs.
+- Quadrature detector stages displaying their actual intermediate signals.
+- PLL tracking behavior reflecting the actual loop results.
+- PM tracked phase responding to the actual PLL output.
+- Recovered signals appearing at the final output instrument.
+
+Do not animate invented signal behavior.
+
+Pausing the 3D animation must not stop or interfere with DSP calculations.
+
+---
+
+# 9. GUIDED EXPERIMENTS MUST REMAIN CONNECTED
+
+Preserve all existing guided experiments.
+
+The 3D visualization must respond to the existing experiment logic.
+
+For FM, ensure the receiver responds correctly to the existing receiver experiments, including:
+
+- Slope detector experiment.
+- Balanced discriminator experiment.
+- Quadrature detector experiment.
+- PLL FM demodulator experiment.
+- Amplitude limiter experiment.
+- Other existing receiver experiments.
+
+For PM, ensure the receiver responds correctly to the existing experiments, including:
+
+- Ideal coherent PLL PM demodulation.
+- AWGN, attenuation, and amplitude limiter.
+- PLL acquisition and phase tracking.
+- Narrow PLL loop bandwidth tradeoff.
+- Frequency offset/tracking behavior.
+- PLL versus frequency detector + integrator comparison.
+
+Inspect the existing guided experiment definitions and preserve their exact parameter values and behavior.
+
+Do not recreate or duplicate experiment logic.
+
+When an experiment is selected, the 3D receiver must update using the resulting actual simulation state.
+
+When an experiment is reset, the visualization must return to the corresponding actual default or reset state.
+
+---
+
+# 10. EXISTING METRICS AND TELEMETRY
+
+Preserve all existing telemetry and numerical measurements.
+
+For FM, use the existing metrics when relevant:
+
+- Peak frequency deviation.
+- FM modulation index.
+- Carson bandwidth.
+- Measured bandwidth.
+- Transmitted and received power.
+- Channel SNR.
+- Recovered SNR.
+- MSE.
+- RMSE.
+- Correlation.
+- Constant-envelope variation.
+- Limiter envelope variation.
+- PLL lock status.
+- PLL tracking error.
+- Detector-specific performance.
+
+For PM, use the existing metrics when relevant:
+
+- Peak phase deviation.
+- Peak frequency deviation.
+- PM modulation index.
+- Carson bandwidth.
+- Measured bandwidth.
+- Transmitted and received power.
+- Channel SNR.
+- Recovered SNR.
+- MSE.
+- RMSE.
+- Correlation.
+- Limiter envelope variation.
+- PLL phase estimation error.
+- PLL steady-state phase error.
+- PLL lock status.
+- Frequency detector/integrator comparison measurements.
+
+Display the values already calculated by the DSP engine.
+
+Do not hardcode example measurements.
+
+Do not calculate alternative versions of the existing metrics.
+
+---
+
+# 11. USER INTERFACE INTEGRATION
+
+The 3D receiver must be integrated into the existing FM and PM laboratory interfaces.
+
+Do not replace the existing tabs, plots, controls, or receiver panels.
+
+Do not redesign the full FM or PM laboratory.
+
+The 3D receiver should complement the current 2D visualizations and theory content.
+
+Follow the integration approach used by the existing DSB-SC and SSB-SC 3D receiver components where appropriate.
+
+The user should be able to access:
+
+- Full receiver 3D overview.
+- Individual equipment inspection.
+- Live signal displays.
+- Existing numerical telemetry.
+- Existing detector selection and receiver controls.
+
+Keep the existing application navigation intact.
+
+---
+
+# 12. PERFORMANCE AND CODE QUALITY
+
+- Reuse the currently installed Three.js version.
+- Do not install or upgrade any library.
+- Reuse existing project styling and component conventions.
+- Keep FM and PM receiver components separate.
+- Reuse shared 3D utilities only where appropriate.
+- Avoid unnecessary React rerenders.
+- Dispose of Three.js geometries, materials, textures, and renderers.
+- Clean up animation loops and event listeners.
+- Avoid memory leaks.
+- Support responsive layouts.
+- Provide a useful 2D fallback if WebGL is unavailable.
+- Do not block DSP calculations.
+- Ensure the 3D experience works on ordinary student laptops.
+
+Do not remove or weaken existing tests.
+
+---
+
+# 13. ACCEPTANCE CRITERIA
+
+The task is complete only when all the following are satisfied.
+
+## FM receiver
+
+1. The FM receiver has a realistic interactive 3D overview.
+2. The received FM signal and limiter are represented correctly.
+3. All four existing detector topologies are supported.
+4. Switching the existing detector control updates the 3D equipment and signal flow.
+5. The slope detector uses its actual filter and recovered signal arrays.
+6. The balanced discriminator displays its actual upper and lower branches and combined output.
+7. The quadrature detector displays its actual intermediate outputs.
+8. The PLL displays its actual phase detector, loop filter, VCO, tracking, and recovered signals.
+9. Every stage has its own actual live signal visualization.
+10. Existing detector comparison behavior remains unchanged.
+
+## PM receiver
+
+11. The PM receiver has a realistic interactive 3D overview.
+12. The received signal and amplitude limiter are represented correctly.
+13. The PLL phase detector, loop filter, tracking, and recovery stages are represented.
+14. The alternative frequency detector + integrator path is available for inspection.
+15. The PLL and alternative recovered signals are compared using actual existing data.
+16. PLL lock state and tracking behavior are displayed correctly.
+17. Every stage has its own actual live signal visualization.
+
+## Overall
+
+18. Both 3D visualizations use actual DSP data.
+19. Existing mathematical formulas and numerical values remain unchanged.
+20. Existing transmitter and channel implementations remain unchanged.
+21. Existing guided experiments still work.
+22. Existing tabs, controls, plots, telemetry, and tests remain functional.
+23. No libraries or package versions have been changed.
+24. The project builds successfully.
+25. No memory leaks or major performance issues are introduced.
+
+---
+
+# FINAL IMPLEMENTATION INSTRUCTIONS
+
+Work only on the FM and PM receiver visualization components and the minimum necessary integration points.
+
+Do not modify unrelated files or behavior.
+
+Before implementation, inspect the existing DSB-SC and SSB-SC 3D receiver architecture.
+
+Implement the FM and PM receivers independently, respecting their different signal-processing architectures.
+
+Do not merely create attractive 3D models. Build educational receiver laboratories where students can follow the real signals through the actual receiver stages and understand how each demodulator works.
+
+After implementation, run the existing build and TypeScript checks.
+
+Finally, report:
+
+1. Files created.
+2. Files modified.
+3. FM receiver stages implemented.
+4. PM receiver stages implemented.
+5. How each visualization connects to the actual DSP result arrays.
+6. Confirmation that all existing mathematics, physics, numerical values, receiver algorithms, libraries, and transmitter/channel operations were preserved.
+7. Build and test results.
+8. Any remaining limitations.

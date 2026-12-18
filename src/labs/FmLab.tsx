@@ -37,6 +37,7 @@ import { PlotlyChart } from '../components/PlotlyChart';
 import { PmFmComparisonPanel } from '../components/PmFmComparisonPanel';
 import { TestReportPanel } from '../components/TestReportPanel';
 import { TwoStageSplitGrid } from '../components/TwoStageSplitGrid';
+import { Fm3DReceiverPanel } from '../components/fm3d/Fm3DReceiverPanel';
 import {
   evaluateArmstrongDesign,
   KNOWN_J0_NULL_BETAS,
@@ -2286,6 +2287,15 @@ export function FmLab() {
           {/* Receiver & 4 Detectors */}
           {viewTab === 'rx' && (
             <div className="space-y-4">
+              <Fm3DReceiverPanel
+                params={effectiveParams}
+                onParamChange={(key, value) => setParams((p) => ({ ...p, [key]: value }))}
+                result={sim}
+                inputSource={inputSource}
+                audioPlaybackResult={audioPlayback}
+                onNavigateTab={(tab) => setViewTab(tab)}
+              />
+
               <PlotlyChart
                 data={[
                   {
